@@ -13,11 +13,11 @@
       "torch": "2.14.1+cpu",
       "torchcp": "1.2.1"
     },
-    "platform": "Windows-11-10.0.26200-SP0",
+    "platform": "Windows-11-10.0.26300-SP0",
     "workers": 4,
     "units_total": 34,
     "first_started": "2026-11-21T03:15:14",
-    "ended": null,
+    "ended": "2026-12-14T23:10:41",
     "source": "builtin:full-aps-raps",
     "missing_libraries": []
   },
@@ -57,36 +57,40 @@
     "test_points": 1000,
     "workers": 4
   },
-  "units_done": 21,
+  "units_done": 34,
   "records_dropped": {
     "other_config": 0,
     "other_versions": 0
   },
-  "statistical_cells": 74,
+  "statistical_cells": 124,
   "headline": {
     "rows": 13,
-    "rows_small_n_flagged": 4,
+    "rows_small_n_flagged": 6,
     "flagged_rows": [
       "mapie/aps/include_last_label=False",
       "mapie/aps/include_last_label=True",
       "mapie/aps/include_last_label=randomized",
-      "mapie/raps/include_last_label=True"
+      "mapie/raps/include_last_label=True",
+      "mapie/raps/include_last_label=randomized",
+      "puncc/raps/rand=True"
     ],
     "by_small_n_status": {
       "FAIL": 1,
-      "CONSERVATIVE": 2,
+      "CONSERVATIVE": 3,
       "OVER_REFUSED": 1,
-      "-": 9
+      "LAW_MISMATCH": 1,
+      "REFUSED": 3,
+      "PASS": 4
     }
   },
   "controls": {
     "size": {
-      "reference_cells": 20,
-      "reference_statistical_cells": 16,
+      "reference_cells": 40,
+      "reference_statistical_cells": 32,
       "reference_holm_rejections": 0,
       "reference_nonpass_cells": 0,
       "reference_raw_rejections_at_0.05": 0,
-      "reference_exact_mean_tests": 8,
+      "reference_exact_mean_tests": 16,
       "reference_exact_mean_rejections_at_0.05": 0,
       "reference_exact_mean_rejection_rate": 0.0
     },
@@ -204,18 +208,24 @@
       "library": "mapie",
       "method": "raps",
       "variant": "include_last_label=randomized",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "LAW_MISMATCH",
       "large_n_status": "CONSERVATIVE",
       "counts": {
-        "PASS": 2,
-        "CONSERVATIVE": 1,
-        "REFUSED": 2
+        "PASS": 3,
+        "LAW_MISMATCH": 1,
+        "OVER_REFUSED": 1,
+        "REFUSED": 4,
+        "CONSERVATIVE": 1
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "LAW_MISMATCH",
       "non_pass": [
-        "cls_gauss_inf n=999 a=1/20: CONSERVATIVE (Holm p=2.4e-36, coverage 0.9514 vs 0.9500)",
+        "cls_gauss_inf n=99 a=1/10: LAW_MISMATCH (Holm p=0.021, coverage 0.9011 vs 0.9000)",
+        "cls_gauss_inf n=99 a=1/20: OVER_REFUSED (refused a feasible level (k <= n))",
+        "cls_gauss_inf n=99 a=1/100: REFUSED (refused (k > n))",
+        "cls_gauss_inf n=99 a=9/1000: REFUSED (refused (k > n))",
+        "cls_gauss_inf n=999 a=1/20: CONSERVATIVE (Holm p=4.4e-36, coverage 0.9514 vs 0.9500)",
         "cls_gauss_inf n=999 a=1/1000: REFUSED (refused (k > n))",
         "cls_gauss_inf n=999 a=9/10000: REFUSED (refused (k > n))"
       ]
@@ -225,16 +235,17 @@
       "library": "puncc",
       "method": "aps",
       "variant": "rand=False",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "REFUSED",
       "large_n_status": "REFUSED",
       "counts": {
-        "PASS": 4,
-        "REFUSED": 1
+        "PASS": 8,
+        "REFUSED": 2
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "REFUSED",
       "non_pass": [
+        "cls_gauss_inf n=99 a=9/1000: REFUSED (refused (k > n))",
         "cls_gauss_inf n=999 a=9/10000: REFUSED (refused (k > n))"
       ]
     },
@@ -243,16 +254,17 @@
       "library": "puncc",
       "method": "aps",
       "variant": "rand=True",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "REFUSED",
       "large_n_status": "REFUSED",
       "counts": {
-        "PASS": 4,
-        "REFUSED": 1
+        "PASS": 8,
+        "REFUSED": 2
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "REFUSED",
       "non_pass": [
+        "cls_gauss_inf n=99 a=9/1000: REFUSED (refused (k > n))",
         "cls_gauss_inf n=999 a=9/10000: REFUSED (refused (k > n))"
       ]
     },
@@ -261,16 +273,17 @@
       "library": "puncc",
       "method": "raps",
       "variant": "rand=False",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "REFUSED",
       "large_n_status": "REFUSED",
       "counts": {
-        "PASS": 4,
-        "REFUSED": 1
+        "PASS": 8,
+        "REFUSED": 2
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "REFUSED",
       "non_pass": [
+        "cls_gauss_inf n=99 a=9/1000: REFUSED (refused (k > n))",
         "cls_gauss_inf n=999 a=9/10000: REFUSED (refused (k > n))"
       ]
     },
@@ -279,20 +292,25 @@
       "library": "puncc",
       "method": "raps",
       "variant": "rand=True",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "CONSERVATIVE",
       "large_n_status": "CONSERVATIVE",
       "counts": {
-        "CONSERVATIVE": 4,
-        "REFUSED": 1
+        "CONSERVATIVE": 8,
+        "REFUSED": 2
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "CONSERVATIVE",
       "non_pass": [
+        "cls_gauss_inf n=99 a=1/5: CONSERVATIVE (Holm p=7.6e-199, coverage 0.8269 vs 0.8000)",
+        "cls_gauss_inf n=99 a=1/10: CONSERVATIVE (Holm p=1.2e-190, coverage 0.9196 vs 0.9000)",
+        "cls_gauss_inf n=99 a=1/20: CONSERVATIVE (Holm p=3e-302, coverage 0.9635 vs 0.9500)",
+        "cls_gauss_inf n=99 a=1/100: CONSERVATIVE (Holm p=1.9e-300, coverage 0.9954 vs 0.9900)",
+        "cls_gauss_inf n=99 a=9/1000: REFUSED (refused (k > n))",
         "cls_gauss_inf n=999 a=1/5: CONSERVATIVE (Holm p=0, coverage 0.8274 vs 0.8000)",
         "cls_gauss_inf n=999 a=1/10: CONSERVATIVE (Holm p=0, coverage 0.9202 vs 0.9000)",
         "cls_gauss_inf n=999 a=1/20: CONSERVATIVE (Holm p=0, coverage 0.9641 vs 0.9500)",
-        "cls_gauss_inf n=999 a=1/1000: CONSERVATIVE (Holm p=2.1e-205, coverage 0.9998 vs 0.9990)",
+        "cls_gauss_inf n=999 a=1/1000: CONSERVATIVE (Holm p=4e-205, coverage 0.9998 vs 0.9990)",
         "cls_gauss_inf n=999 a=9/10000: REFUSED (refused (k > n))"
       ]
     },
@@ -301,14 +319,14 @@
       "library": "torchcp",
       "method": "aps",
       "variant": "randomized=False",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     },
     {
@@ -316,14 +334,14 @@
       "library": "torchcp",
       "method": "aps",
       "variant": "randomized=True",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     },
     {
@@ -331,14 +349,14 @@
       "library": "torchcp",
       "method": "raps",
       "variant": "randomized=False",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     },
     {
@@ -346,14 +364,14 @@
       "library": "torchcp",
       "method": "raps",
       "variant": "randomized=True",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     },
     {
@@ -361,14 +379,14 @@
       "library": "reference",
       "method": "aps",
       "variant": "deterministic",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     },
     {
@@ -376,14 +394,14 @@
       "library": "reference",
       "method": "aps",
       "variant": "randomized",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     },
     {
@@ -391,14 +409,14 @@
       "library": "reference",
       "method": "raps",
       "variant": "deterministic",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     },
     {
@@ -406,14 +424,14 @@
       "library": "reference",
       "method": "raps",
       "variant": "randomized",
-      "cells": 5,
-      "small_n_status": "-",
+      "cells": 10,
+      "small_n_status": "PASS",
       "large_n_status": "PASS",
       "counts": {
-        "PASS": 5
+        "PASS": 10
       },
       "documented": "",
-      "small_n_undocumented": "-",
+      "small_n_undocumented": "PASS",
       "non_pass": []
     }
   ]

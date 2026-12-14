@@ -217,8 +217,19 @@ def test_mapie_raps_matches_documented_pattern(ill: bool | str) -> None:
     )
     c.conformalize(ci.x_cal, ci.y_cal)
     _, sets = c.predict_set(ci.x_test, conformity_score_params={"include_last_label": ill})
+    # String shorthand conformity_score="raps" must produce the exact same sets (DESIGN 8.2).
+    c_str = SplitConformalClassifier(
+        ci.model,
+        confidence_level=0.9,
+        conformity_score="raps",
+        prefit=True,
+        random_state=1,
+    )
+    c_str.conformalize(ci.x_cal, ci.y_cal)
+    _, sets_str = c_str.predict_set(ci.x_test, conformity_score_params={"include_last_label": ill})
     out = get_adapter(f"mapie/raps/include_last_label={ill}").run(ci)[A10]
     assert np.array_equal(out.sets, sets[:, :, 0])
+    assert np.array_equal(out.sets, sets_str[:, :, 0])
     assert out.effective_n == 90  # n - ceil(0.1 n) (F9)
 
 

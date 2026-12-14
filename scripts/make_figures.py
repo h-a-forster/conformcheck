@@ -9,6 +9,7 @@ Reads only committed derived data under ``docs/results/`` and writes PNGs to
 from __future__ import annotations
 
 import csv
+import gzip
 import json
 import math
 from collections import defaultdict
@@ -21,11 +22,14 @@ matplotlib.use("Agg")
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
+import numpy as np
 
+from conformcheck import laws
 from conformcheck.report import DOCUMENTED_STATUSES, SYMBOL, worst
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DIR = ROOT / "docs" / "results" / "default"
+FULL_APS_RAPS_DIR = ROOT / "docs" / "results" / "full-aps-raps"
 PPI_DIR = ROOT / "docs" / "results" / "ppi"
 OUT_DIR = ROOT / "docs" / "figures"
 
@@ -783,6 +787,240 @@ def make_ppi_coverage_map() -> None:
     print(f"wrote {out}")
 
 
+def make_aps_raps_high_power() -> None:
+    """Figure 4: high-power full-aps-raps (R=2000, m=1000, n=999) and F13 tail diagnostic."""
+    with (FULL_APS_RAPS_DIR / "cells.csv").open(encoding="utf-8", newline="") as fh:
+        cells = list(csv.DictReader(fh))
+
+    # Extract MAPIE randomized RAPS counts at n=999, alpha=1/20 from committed units.jsonl.gz
+    counts_f13: np.ndarray | None = None
+    with gzip.open(FULL_APS_RAPS_DIR / "units.jsonl.gz", "rt", encoding="utf-8") as fh:
+        for line in fh:
+            rec = json.loads(line)
+            if rec["adapter"] == "mapie/raps/include_last_label=randomized" and rec["n"] == 999:
+                counts_f13 = np.asarray(rec["alphas_out"]["1/20"]["counts"], dtype=np.int64)
+                break
+    assert counts_f13 is not None, "missing MAPIE randomized RAPS n=999 unit"
+
+    fig, (ax_a, ax_b) = plt.subplots(
+        1, 2, figsize=(14.4, 5.1), dpi=220, gridspec_kw={"width_ratios": [1.12, 1.0]}
+    )
+
+    # --- Panel A: coverage deviation (pp) at n=999 across exact-law randomized rows ---
+    alphas = [
+        ("1/5", "α = 0.2\n(target 80%)"),
+        ("1/10", "α = 0.1\n(target 90%)"),
+        ("1/20", "α = 0.05\n(target 95%)"),
+    ]
+    by_row_a = {
+        (c["row"], c["alpha"]): c for c in cells if int(c["n"]) == 999 and c["coverage"] != ""
+    }
+    series = [
+        ("reference/raps/randomized", "Reference RAPS (control)", "#64748B", "^", -0.25),
+        ("torchcp/aps/randomized=True", "TorchCP APS (rand)", "#0D9488", "s", -0.15),
+        ("torchcp/raps/randomized=True", "TorchCP RAPS (rand)", "#059669", "D", -0.05),
+        ("puncc/aps/rand=True", "puncc APS (rand)", "#2563EB", "v", 0.05),
+        ("mapie/aps/include_last_label=randomized", "MAPIE APS (rand)", "#6366F1", "P", 0.15),
+        (
+            "mapie/raps/include_last_label=randomized",
+            "MAPIE RAPS (rand, F13)",
+            "#DC2626",
+            "o",
+            0.25,
+        ),
+    ]
+
+    ax_a.axhline(0.0, color="#0F172A", ls="--", lw=1.1, zorder=1)
+    # +/- 1/(n+1) reference band (0.10 pp)
+    ax_a.axhspan(-0.10, 0.10, color="#F8FAFC", zorder=0)
+    ax_a.axhline(0.10, color="#CBD5E1", ls=":", lw=0.9, zorder=1)
+    ax_a.axhline(-0.10, color="#CBD5E1", ls=":", lw=0.9, zorder=1)
+
+    for row, label, color, marker, dx in series:
+        xs, ys, lo_e, hi_e = [], [], [], []
+        for idx, (a_str, _) in enumerate(alphas):
+            c = by_row_a[(row, a_str)]
+            tgt = float(c["target"])
+            cov = float(c["coverage"])
+            lo = float(c["ci_low"])
+            hi = float(c["ci_high"])
+            xs.append(idx + dx)
+            ys.append((cov - tgt) * 100.0)
+            lo_e.append((cov - lo) * 100.0)
+            hi_e.append((hi - cov) * 100.0)
+        is_f13 = row.endswith("raps/include_last_label=randomized")
+        ax_a.errorbar(
+            xs,
+            ys,
+            yerr=[lo_e, hi_e],
+            label=label,
+            color=color,
+            marker=marker,
+            linestyle="none",
+            markersize=6.4 if is_f13 else 5.2,
+            capsize=2.6,
+            elinewidth=1.4 if is_f13 else 1.1,
+            zorder=5 if is_f13 else 3,
+        )
+
+    f13_cell = by_row_a[("mapie/raps/include_last_label=randomized", "1/20")]
+    f13_diff = (float(f13_cell["coverage"]) - float(f13_cell["target"])) * 100.0
+    ax_a.annotate(
+        f"MAPIE RAPS: +{f13_diff:.2f} pp\n(Holm p = 4.4e-36, F13)",
+        xy=(2.25, f13_diff),
+        xytext=(1.32, 0.215),
+        fontsize=8.0,
+        fontweight="bold",
+        color="#B91C1C",
+        ha="center",
+        bbox={"boxstyle": "round,pad=0.25", "facecolor": "#FEF2F2", "edgecolor": "#FECACA"},
+        arrowprops={"arrowstyle": "->", "color": "#DC2626", "lw": 1.1},
+    )
+    ax_a.text(
+        -0.44,
+        0.106,
+        "±1/(n+1) = ±0.10 pp",
+        fontsize=7.3,
+        color="#64748B",
+        va="bottom",
+        ha="left",
+    )
+    ax_a.set_title(
+        "A.  Randomized APS/RAPS at n = 999 (observed − exact)",
+        fontsize=10.2,
+        fontweight="bold",
+        loc="left",
+        pad=8,
+    )
+    ax_a.set_xticks(range(len(alphas)))
+    ax_a.set_xticklabels([lbl for _, lbl in alphas], fontsize=8.8)
+    ax_a.set_xlim(-0.48, 2.52)
+    ax_a.set_ylim(-0.18, 0.28)
+    ax_a.set_ylabel("Coverage − exact target  (percentage points, 95% CI)", fontsize=9.0)
+    ax_a.grid(axis="y", color="#E2E8F0", lw=0.7)
+    ax_a.spines["top"].set_visible(False)
+    ax_a.spines["right"].set_visible(False)
+    ax_a.legend(
+        loc="lower left",
+        ncol=2,
+        fontsize=7.6,
+        frameon=True,
+        facecolor="#FFFFFF",
+        edgecolor="#E2E8F0",
+        framealpha=0.96,
+    )
+
+    # --- Panel B: exact BetaBinomial(1000, 855, 45) vs MAPIE RAPS covered counts ---
+    law = laws.split_count_law(899, Fraction(1, 20), 1000)
+    assert law.pmf is not None
+    x_min, x_max = 916, 988
+    bins = np.arange(x_min, x_max + 2, 2) - 0.5  # bin width 2, centered on even/odd pairs
+    hist_vals, edges = np.histogram(counts_f13, bins=bins)
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    tail_mask = centers >= 970
+    ax_b.bar(
+        centers[~tail_mask],
+        hist_vals[~tail_mask],
+        width=1.75,
+        color="#93C5FD",
+        edgecolor="#3B82F6",
+        linewidth=0.5,
+        alpha=0.82,
+        label="Observed MAPIE RAPS (R = 2,000)",
+        zorder=2,
+    )
+    ax_b.bar(
+        centers[tail_mask],
+        hist_vals[tail_mask],
+        width=1.75,
+        color="#FCA5A5",
+        edgecolor="#DC2626",
+        linewidth=0.6,
+        alpha=0.9,
+        label="Right tail ≥ 970 (k* = 2 mixture)",
+        zorder=3,
+    )
+    # Exact expected counts per width-2 bin
+    exp_bin = np.array(
+        [
+            float(law.pmf[int(math.ceil(lo)) : int(math.floor(hi)) + 1].sum()) * len(counts_f13)
+            for lo, hi in zip(edges[:-1], edges[1:], strict=True)
+        ]
+    )
+    ax_b.plot(
+        centers,
+        exp_bin,
+        color="#0F172A",
+        lw=2.0,
+        label="Exact BetaBinomial(1000, 855, 45)",
+        zorder=4,
+    )
+    obs_970 = int(np.sum(counts_f13 >= 970))
+    exp_970 = float(law.pmf[970:].sum() * len(counts_f13))
+    obs_975 = int(np.sum(counts_f13 >= 975))
+    exp_975 = float(law.pmf[975:].sum() * len(counts_f13))
+    ax_b.annotate(
+        f"Negative denom (p₄ − 0.5 < 0)\nin 9.4% of draws (k* = 2):\n"
+        f"≥ 970: {obs_970} obs vs {exp_970:.1f} exp\n"
+        f"≥ 975: {obs_975} obs vs {exp_975:.1f} exp\n"
+        f"GOF p = 2.2e-38",
+        xy=(973.5, 22),
+        xytext=(976.5, 130),
+        fontsize=7.6,
+        color="#991B1B",
+        ha="center",
+        bbox={"boxstyle": "round,pad=0.28", "facecolor": "#FEF2F2", "edgecolor": "#FECACA"},
+        arrowprops={"arrowstyle": "->", "color": "#DC2626", "lw": 1.0},
+    )
+    ax_b.set_title(
+        "B.  MAPIE randomized RAPS count distribution (n = 999, α = 0.05)",
+        fontsize=10.2,
+        fontweight="bold",
+        loc="left",
+        pad=8,
+    )
+    ax_b.set_xlabel(
+        "Covered test points out of m = 1,000  (n_eff = 899, bin width = 2)", fontsize=9.0
+    )
+    ax_b.set_ylabel("Calibration draws  (out of R = 2,000)", fontsize=9.0)
+    ax_b.set_xlim(x_min - 1, x_max + 2)
+    ax_b.set_ylim(0, max(float(hist_vals.max()), float(exp_bin.max())) * 1.26)
+    ax_b.grid(axis="y", color="#E2E8F0", lw=0.7)
+    ax_b.spines["top"].set_visible(False)
+    ax_b.spines["right"].set_visible(False)
+    ax_b.legend(
+        loc="upper left",
+        fontsize=7.8,
+        frameon=True,
+        facecolor="#FFFFFF",
+        edgecolor="#E2E8F0",
+        framealpha=0.96,
+    )
+
+    fig.suptitle(
+        "High-Power APS/RAPS Audit (R = 2,000 × m = 1,000, cls_gauss_inf) and MAPIE F13 Mechanism",
+        fontsize=12.4,
+        fontweight="bold",
+        y=0.99,
+        color="#0F172A",
+    )
+    fig.text(
+        0.5,
+        0.925,
+        "Completed full-aps-raps slice (34/34 units, 0/40 reference non-PASS cells). "
+        "puncc randomized RAPS (F10) sits off-scale at +1.4 to +2.7 pp (see Figure 2C).",
+        ha="center",
+        va="center",
+        fontsize=9.0,
+        color="#475569",
+    )
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.895), w_pad=2.0)
+    out = OUT_DIR / "aps_raps_high_power.png"
+    fig.savefig(out, dpi=220, bbox_inches="tight", pad_inches=0.15)
+    plt.close(fig)
+    print(f"wrote {out}")
+
+
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     meta = json.loads((DEFAULT_DIR / "matrix.json").read_text(encoding="utf-8"))
@@ -790,6 +1028,7 @@ def main() -> int:
     make_conformance_matrix(cells, meta)
     make_findings_coverage(cells)
     make_ppi_coverage_map()
+    make_aps_raps_high_power()
     return 0
 
 
