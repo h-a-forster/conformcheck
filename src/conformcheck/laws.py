@@ -110,6 +110,7 @@ def marginal_coverage(n: int, alpha: AlphaLike) -> Fraction:
 
 def marginal_bounds(n: int, alpha: AlphaLike) -> tuple[Fraction, Fraction]:
     """The classical bounds ``[1 - alpha, 1 - alpha + 1/(n + 1))`` (Lei et al. 2018)."""
+    _check_n(n)
     a = as_fraction(alpha)
     return 1 - a, 1 - a + Fraction(1, n + 1)
 
@@ -237,6 +238,8 @@ def split_count_law(n: int, alpha: AlphaLike, m: int) -> CoverageLaw:
     random splits of a finite pool with distinct scores, since it depends only on the
     random relative order of the ``n + m`` scores. When ``k > n``, ``S = m`` surely.
     """
+    if isinstance(m, bool) or not isinstance(m, int | np.integer) or m < 0:
+        raise ValueError(f"m must be a non-negative integer, got {m!r}")
     k = split_index(n, alpha)
     if k > n:
         pmf = np.zeros(m + 1)
@@ -254,7 +257,11 @@ def discrete_count_law(n: int, alpha: AlphaLike, m: int, pmf: NDArray[np.float64
     probability ``F(q)``, so ``S`` is a mixture of ``Binomial(m, F(v))`` weighted by
     ``P(S_(k) = v)``.
     """
+    if isinstance(m, bool) or not isinstance(m, int | np.integer) or m < 0:
+        raise ValueError(f"m must be a non-negative integer, got {m!r}")
     p = np.asarray(pmf, dtype=float)
+    if p.size == 0 or np.any(p < 0) or not math.isclose(p.sum(), 1.0, abs_tol=1e-12):
+        raise ValueError("pmf must be non-negative and sum to 1")
     k = split_index(n, alpha)
     if k > n:
         out = np.zeros(m + 1)

@@ -136,6 +136,33 @@ def test_runner_resumes_and_report_flags_below_nominal(tmp_path: Path) -> None:
     assert meta["study"]["n"] == [10, 12]
 
 
+def test_ppi_write_report_empty_units_raises_value_error(tmp_path: Path) -> None:
+    (tmp_path / "run.json").write_text(
+        json.dumps({"study": {"n": [10], "acc": ["0.9"], "pi": ["0.1"], "alphas": ["0.1"]}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "units.jsonl").write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="no finished units"):
+        ppi.write_report(tmp_path)
+    # coverage_table sorts acc numerically even for non-canonical decimal strings
+    sample = {
+        "n": 10,
+        "pi": "0.1",
+        "results": {
+            "ppi|0.1": {
+                "coverage": 0.9,
+                "coverage_decimal": "0.9",
+                "unevaluated": 0.0,
+                "mean_width": 0.1,
+                "zero_width_mass": 0.0,
+                "nan_mass": 0.0,
+            }
+        },
+    }
+    rows = ppi.coverage_table([{**sample, "acc": ".9"}, {**sample, "acc": "0.8"}])
+    assert [r["acc"] for r in rows] == ["0.8", ".9"]
+
+
 @pytest.mark.adapter
 def test_library_batched_calls_match_single_calls_and_reference() -> None:
     pytest.importorskip("ppi_py")

@@ -203,6 +203,15 @@ def bracket_rank(
     return RankRange(k_lo, k_hi)
 
 
+def worst_offset(offsets: list[float] | list[int]) -> float:
+    """Most severe order-statistic offset among endpoints or classes.
+
+    Any negative offset (under-coverage) outranks non-negative offsets; within the same
+    sign, the largest magnitude wins.
+    """
+    return max(offsets, key=lambda o: (o < 0, abs(o)))
+
+
 def bracket_offset(br: RankRange, k: int) -> int | None:
     """Order-statistic offset of a bracket (see :meth:`RankRange.offset`); None when the
     sets are not threshold sets (empty range)."""
@@ -237,5 +246,5 @@ def compare_to_reference(out: NDArray | None, ref: NDArray | None, kind: str) ->
         same_inf = np.isinf(a) & np.isinf(b) & (np.sign(a) == np.sign(b))
         with np.errstate(invalid="ignore"):
             diff = np.where(same_inf, 0.0, np.abs(a - b))
-        return float(np.nanmax(diff)) if diff.size else 0.0
+        return float(np.max(np.where(np.isnan(diff), np.inf, diff))) if diff.size else 0.0
     return float(np.mean(a.astype(bool) != b.astype(bool)))

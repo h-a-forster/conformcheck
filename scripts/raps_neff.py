@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from conformcheck import laws, stats
-from conformcheck.runner import iter_records
+from conformcheck.runner import iter_records, study_records
 
 ROW = ("mapie", "raps", "include_last_label=randomized")
 CANDIDATES = {
@@ -35,8 +35,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("run_dir")
     ap.add_argument("--out")
     args = ap.parse_args(argv)
+    run = Path(args.run_dir)
+    records = study_records(run)[0] if (run / "run.json").exists() else list(iter_records(run))
     cells = []
-    for rec in iter_records(args.run_dir):
+    for rec in records:
         if (rec["library"], rec["method"], rec["variant"]) != ROW:
             continue
         for a_str, ao in rec["alphas_out"].items():

@@ -556,6 +556,11 @@ def headline_counts(lib_rows: list[RowSummary]) -> dict[str, Any]:
     }
 
 
+def _md_cell(text: str) -> str:
+    """Escape a value for a single-line GitHub-Flavored Markdown table cell."""
+    return " ".join(text.split()).replace("|", r"\|")
+
+
 def _offsets_label(c: Cell) -> str:
     if c.rank_pairs:
         return json.dumps(c.rank_pairs)
@@ -608,7 +613,7 @@ def render_matrix_md(cells: list[Cell], rows: list[RowSummary], payload: dict[st
         "## Non-PASS cells (libraries)",
         "",
         "| row | dgp | n | alpha | k | status | coverage [95% CI] | target | "
-        "rank offsets lower|upper or bracket (reps) | "
+        "rank offsets lower/upper or bracket (reps) | "
         "Holm p | reason |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
@@ -623,9 +628,9 @@ def render_matrix_md(cells: list[Cell], rows: list[RowSummary], payload: dict[st
         )
         lines.append(
             f"| `{c.row}` | {c.dgp} | {c.n} | {_alpha_label(c.alpha)} | {c.k} | {c.status} | "
-            f"{cov} | {c.target:.4f} | {_offsets_label(c)} | "
+            f"{cov} | {c.target:.4f} | {_md_cell(_offsets_label(c))} | "
             f"{'' if c.p_holm is None else f'{c.p_holm:.2g}'} | "
-            f"{(c.reason + ' ' + c.message[:80]).strip()} |"
+            f"{_md_cell((c.reason + ' ' + c.message[:80]).strip())} |"
         )
     if payload.get("batch"):
         lines += render_batch_md(cells, payload["batch"])
@@ -654,7 +659,7 @@ def render_batch_md(cells: list[Cell], info: dict[str, Any]) -> list[str]:
     ):
         lines.append(
             f"| `{c.row}` | {c.dgp} | {c.n} | {_alpha_label(c.alpha)} | {c.batch_status} | "
-            f"{c.batch_reason} |"
+            f"{_md_cell(c.batch_reason)} |"
         )
     return lines
 

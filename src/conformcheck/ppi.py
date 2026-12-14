@@ -708,7 +708,13 @@ def coverage_table(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             )
     order = {m: i for i, m in enumerate(METHODS)}
     rows.sort(
-        key=lambda r: (order[r["method"]], -float(r["alpha"]), r["n"], r["acc"], float(r["pi"]))
+        key=lambda r: (
+            order[r["method"]],
+            -float(r["alpha"]),
+            r["n"],
+            float(r["acc"]),
+            float(r["pi"]),
+        )
     )
     return rows
 
@@ -947,8 +953,12 @@ def write_report(run_dir: str | Path, to: str | Path | None = None) -> dict[str,
     dest.mkdir(parents=True, exist_ok=True)
     meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     records = _records(run_dir / "units.jsonl")
+    if not records:
+        raise ValueError(f"{run_dir} has no finished units in units.jsonl")
     expected = len(meta["study"]["n"]) * len(meta["study"]["acc"]) * len(meta["study"]["pi"])
     rows = coverage_table(records)
+    if not rows:
+        raise ValueError(f"{run_dir} has no coverage cells to report")
     cols = list(rows[0])
     csv = [",".join(cols)] + [",".join(str(r[c]) for c in cols) for r in rows]
     (dest / "coverage.csv").write_text("\n".join(csv) + "\n", encoding="utf-8")

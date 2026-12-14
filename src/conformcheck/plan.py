@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-from conformcheck.runner import evaluate_unit
+from conformcheck.runner import MAX_WORKERS, evaluate_unit
 from conformcheck.study import Study, Unit, enumerate_units
 
 
@@ -63,6 +63,7 @@ def estimate_seconds(study: Study, units: list[Unit], echo=print) -> float:  # t
 
 
 def plan_study(study: Study, workers: int = 4, probe: bool = True, echo=print) -> dict:  # type: ignore[no-untyped-def]
+    workers = max(1, min(int(workers), MAX_WORKERS))
     units = enumerate_units(study)
     by_lib = Counter(u.adapter.split("/")[0] for u in units)
     by_grid = Counter(u.grid for u in units)
@@ -76,7 +77,7 @@ def plan_study(study: Study, workers: int = 4, probe: bool = True, echo=print) -
     out = {"units": len(units), "cells": cells}
     if probe:
         cpu = estimate_seconds(study, units, echo)
-        wall = cpu / max(1, workers)
+        wall = cpu / workers
         echo(
             f"estimate: {cpu / 3600:.2f} CPU-hours, about {wall / 60:.0f} min on {workers} workers"
         )

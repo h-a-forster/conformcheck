@@ -50,7 +50,9 @@ class CrepesSplitAbs(_Crepes):
         w = holder.get("w")
         for a in data.alphas:
             if cal.status != "ok":
-                out[a] = AlphaOutput(status="error", message=cal.message)
+                out[a] = AlphaOutput(
+                    status=cal.status, message=cal.message, warnings=list(cal.warnings)
+                )
                 continue
             out[a] = guarded(
                 lambda a=a: AlphaOutput(
@@ -90,7 +92,9 @@ class CrepesClassifier(_Crepes):
         w = holder.get("w")
         for a in data.alphas:
             if cal.status != "ok":
-                out[a] = AlphaOutput(status="error", message=cal.message)
+                out[a] = AlphaOutput(
+                    status=cal.status, message=cal.message, warnings=list(cal.warnings)
+                )
                 continue
 
             def predict(a: Fraction = a) -> AlphaOutput:

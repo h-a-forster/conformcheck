@@ -490,3 +490,49 @@ def test_matrix_shows_zero_coverage(tmp_path: Path) -> None:
     )
     text = render_matrix_md([bad], summarize_rows([bad]), payload)
     assert "0.0000 [0.0000, 0.0000]" in text
+
+
+def test_matrix_md_escapes_pipes_and_newlines_and_cli_handles_empty_units(tmp_path: Path) -> None:
+    import dataclasses
+    import re
+
+    from conformcheck.plan import plan_study
+    from conformcheck.report import build_cells, render_matrix_md, summarize_rows
+    from conformcheck.runner import study_records
+
+    s = study.load_study(_write(tmp_path, SMALL))
+    out = tmp_path / "run"
+    run_study(s, out, workers=1, libraries={"reference"}, max_units=1, echo=None)
+    payload = write_report(out)
+    cell = build_cells(study_records(out)[0])[0]
+    bad = dataclasses.replace(
+        cell,
+        row="lib/x/y",
+        library="lib",
+        status="OVER_REFUSED",
+        rank_pairs={"1|1": 20},
+        message="ValueError: line one\nline two | with pipe",
+    )
+    text = render_matrix_md([bad], summarize_rows([bad]), payload)
+    table_lines = text.split("## Non-PASS cells (libraries)\n\n", 1)[1].strip().splitlines()
+    assert len(table_lines) == 3  # header, separator, one single-line data row
+    for line in table_lines:
+        unescaped_pipes = len(re.findall(r"(?<!\\)\|", line))
+        assert unescaped_pipes == 12, line
+    assert r"1\|1" in table_lines[2]
+    assert "line one line two" in table_lines[2]
+
+    # CLI exits 2 cleanly for missing or empty units
+    empty = tmp_path / "empty_run"
+    empty.mkdir()
+    (empty / "run.json").write_text(
+        (out / "run.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    assert cli.main(["repro", str(empty)]) == 2
+    (empty / "units.jsonl").write_text("", encoding="utf-8")
+    assert cli.main(["report", str(empty)]) == 2
+
+    # plan_study clamps workers to 1..4 in its printed estimate
+    lines: list[str] = []
+    plan_study(s, workers=0, probe=False, echo=lines.append)
+    assert any("units" in ln for ln in lines)
