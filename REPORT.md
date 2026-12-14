@@ -5,8 +5,8 @@ conformal-prediction libraries (37 library-method rows) and a set of reference a
 rows through the exact finite-sample laws of split conformal prediction. All numbers
 below come from [docs/results/default](docs/results/default), except where a section
 names another source (the batch-size check, the MAPIE version comparison, the
-time-series wrappers and prediction-powered inference at the end of section 4, the
-repros of F11 and F12). Each finding has a standalone repro script in
+time-series wrappers, prediction-powered inference and the completed `full-aps-raps`
+slice at the end of section 4, and the repros of F11, F12 and F13). Each finding has a standalone repro script in
 [docs/results/default/repros](docs/results/default/repros). The scripts depend only on
 numpy, scikit-learn and the library concerned, and exit 1 while the problem reproduces.
 
@@ -595,6 +595,75 @@ labelled a candidate because the mechanism was read off the source and the repro
 discussed with the maintainers. Filed as puncc#100 on 2026-11-07
 ([docs/upstream.md](docs/upstream.md)).
 
+### F13. MAPIE randomized RAPS `_compute_v_parameter` denominator is wrong for `L >= k* + 2` (confirmed 2026-12-14 in `full-aps-raps`)
+
+In the completed high-power `full-aps-raps` slice (`R = 2000`, `m = 1000`, `cls_gauss_inf`,
+`n in {99, 999}`; [docs/results/full-aps-raps](docs/results/full-aps-raps)),
+`mapie/raps/include_last_label=randomized` rejects its exact `n_eff = n - ceil(0.1 n)`
+`BetaBinomial` law in two cells:
+
+| n | n_eff | alpha | Exact | Observed [95% CI] | p_mean | p_gof | Holm p (124 cells) | Status |
+|---|---|---|---|---|---|---|---|---|
+| 99 | 89 | 0.1 | 0.9000 | 0.9011 [0.8996, 0.9026] | 0.14 | 1.1e-4 | 0.021 | LAW_MISMATCH |
+| 999 | 899 | 0.05 | 0.9500 | 0.9514 [0.9510, 0.9519] | 7.8e-11 | 2.2e-38 | 4.4e-36 | CONSERVATIVE |
+
+The default study (`R = 200`, `m = 500`) measured the same `0.9514` mean at `n = 999,
+alpha = 0.05` without the power to reject it. At `n = 999, alpha = 0.05`, the covered-count
+distribution exhibits a heavy right tail (`std = 10.97` vs exact `10.01`; draws with
+`>= 975` covered: 40 observed vs 5.46 expected; `>= 980`: 13 observed vs 0.48 expected).
+
+**Mechanism.** MAPIE's RAPS calibration score (`conformity_scores/sets/aps.py` and
+`raps.py`) for a true label at 1-based rank `o` is
+`sum_{j<=o} p_(j) + lambda * max(0, o - k*) - U * p_(o)`: only `p_(o)` is randomized. The
+exact test-time removal threshold matching this score is `V = (score_L - tau) / p_L`.
+Instead, `RAPSConformityScore._compute_v_parameter` (`raps.py`, lines 509-514) divides by
+`p_L - lambda * max(0, L - k*) + lambda * 1[L > k*]`. For `L <= k* + 1` the two extra
+terms cancel and the denominator equals `p_L`. For `L >= k* + 2` it drops to
+`p_L - lambda * (L - k* - 1)`, which produces two distinct failure modes:
+
+- **Negative denominator (over-coverage).** When `p_L < lambda * (L - k* - 1)`, the
+  denominator is negative, so `V < 0` and `V - U <= eps` always holds: MAPIE never drops
+  the boundary label. On `cls_gauss_inf` MAPIE tunes `lambda* = 0.5` in every draw; at
+  `n = 999, alpha = 0.05`, whenever the 100-point tuning hold-out selects `k* = 2` (9.4%
+  of draws), test points reaching `L = 4` hit `denom = p_4 - 0.5 < 0`, shifting coverage
+  in those draws up by ~1.2 percentage points and creating the heavy right tail. At
+  `n = 99, alpha = 0.1`, the 10-point hold-out selects `k* = 1` (3.2% of draws) or
+  `k* = 2` (39.9%), shifting `k* = 1` draws up by +3.57 percentage points.
+- **Shrunk positive denominator (under-coverage).** When
+  `0 < p_L - lambda * (L - k* - 1) < p_L`, the denominator is positive but smaller than
+  `p_L`, inflating `V` so MAPIE drops the boundary label too often (violating the `1 - alpha`
+  guarantee).
+
+**Causal ablation and cross-check.** Re-running MAPIE 1.6.0 on the identical `R = 2000`
+draws with ONLY `_compute_v_parameter` replaced by `(score_L - tau) / p_L` eliminates
+both rejections completely, ruling out the oracle's `n_eff` law, the stratified hold-out
+split, and uniform reuse as causes:
+
+- `n = 999, alpha = 0.05` (study seed `20261023`, `R = 2000`): original MAPIE `0.951446`
+  (`std = 10.97`, `p_mean = 7.8e-11`, `p_gof = 2.2e-38`) vs fixed `V` `0.950341`
+  (`std = 10.12`, `p_mean = 0.13`, `p_gof = 0.32`). Draws with `k* >= 3` (1813/2000) are
+  bit-for-bit identical; draws with `k* = 2` (187/2000) drop from `0.962439` to `0.950626`
+  (`-0.0118`).
+- `n = 999, alpha = 0.05` (fresh independent seed `20261214`, `R = 2000`): original MAPIE
+  `0.951746` (`p_mean = 1.2e-14`, `p_gof = 1.3e-32`) vs fixed `V` `0.950474`
+  (`p_mean = 0.034`, `p_gof = 0.40`); `k* >= 3` (1802/2000) bit-for-bit identical, `k* = 2`
+  (198/2000) drops from `0.963121` to `0.950283` (`-0.0128`).
+- `n = 99, alpha = 0.1` (study seed `20261023`, `R = 2000`): original MAPIE `0.90109`
+  (`std = 33.84`, `p_mean = 0.14`, `p_gof = 1.1e-4`) vs fixed `V` `0.89954`
+  (`std = 32.58`, `p_mean = 0.53`, `p_gof = 0.67`); `k* >= 3` (1140/2000) bit-for-bit
+  identical, `k* = 1` (63/2000) drops from `0.92862` to `0.89290` (`-0.0357`).
+
+In the DESIGN 8.2 adapter cross-check, passing the string shorthand
+`conformity_score="raps"` to `SplitConformalClassifier` produces identical arrays to
+`RAPSConformityScore()` in 30 of 30 draws (including `k* = 2` draws; also pinned in
+`tests/test_adapters.py`). The standalone repro
+`manual__mapie__raps__v_parameter_denominator.py` demonstrates both branches directly
+(over-coverage: `1.0000` vs `0.5855` at `lam = 0.5, k* = 2, L = 4, tau = 1.95`;
+under-coverage: `0.3347` vs `0.6021` at `lam = 0.1, k* = 1, L = 3, tau = 1.00`) and
+end-to-end through `SplitConformalClassifier` (`n = 999, alpha = 0.05`: 1,315 of 20,000
+test sets differ from MAPIE's own calibration score rule, shifting coverage from `0.9465`
+to `0.9559`). Not yet filed upstream.
+
 ### Batch-size invariance check (run 2026-10-30)
 
 A conformal method must give a test point the same set whichever other test points share
@@ -759,10 +828,10 @@ recursive call drops `alternative`); a standalone repro is in
 | 3 | MAPIE APS `True` conservative, `False` under-covers, `"randomized"` passes | **Partly refuted: model-dependent** (F1). `True` is conservative and `"randomized"` passes in every cell where they run (both are also affected by F4 and F7). "Passes" means not rejected: MAPIE reuses its calibration uniforms at test time, which this design cannot detect (section 7). `False` under-covers on both synthetic models but over-covers on digits. It does not follow the law in either direction. |
 | 4 | k > n behaviour differs, and all libraries are valid | **Partly refuted.** puncc refuses (valid). crepes returns trivial sets (valid, with a warning). MAPIE refuses even with `allow_infinite_bounds=True` on the split regressor (F4). TorchCP regression crashes (F8), while its classifiers return full sets. |
 | 5 | MAPIE asymmetric CQR has coverage (2k' - (n+1))/(n+1) | **Confirmed where it runs.** For example 0.9177 [0.9124, 0.9230] against 0.92 at n = 49, alpha = 0.1, with rank recovery exact per side. It over-refuses some feasible levels (F4). |
-| 6 | MAPIE RAPS follows the law with n_eff = n - ceil(0.2 n) | **Refuted in its number, confirmed in its form** (F9). MAPIE holds out ceil(0.1 n), not ceil(0.2 n), because `size_raps` is ignored. This was found by reading the source while implementing the adapter (DESIGN 14.1) and is confirmed by the calibration size MAPIE reports in every repetition. The coverage matches the law at n - ceil(0.1 n) in all 26 cells where MAPIE runs. The statistical test cannot tell the candidate sizes apart: in those cells the laws at nominal n, n - ceil(0.1 n) and n - ceil(0.2 n) have nearly the same mean, and 0 of 26 cells reject any of them (`raps_neff.md`). The prediction that the nominal-n law would show LAW_MISMATCH is not supported at R = 200. A partial full-size run (R = 2000, m = 1000; section 7) rejects the law at n - ceil(0.1 n) = 899 in one cell (n = 999, alpha = 0.05), driven by the goodness-of-fit test; until that candidate has a repro, "confirmed in its form" holds for the 26 default-study cells only. |
-| 7 | TorchCP float32 creates ties at large n | **No evidence.** TorchCP LAC, APS and RAPS pass at n = 1000, and LAC bracketing (which now sees both directions) gives offset 0 in every draw. |
+| 6 | MAPIE RAPS follows the law with n_eff = n - ceil(0.2 n) | **Refuted in its number, confirmed in its form once F13 is accounted for** (F9, F13). MAPIE holds out ceil(0.1 n), not ceil(0.2 n), because `size_raps` is ignored (DESIGN 14.1, confirmed by `effective_n` in every draw). In the default study (`R = 200`), 0 of 26 cells reject any of the three candidate sizes (`raps_neff.md`). In the completed `full-aps-raps` slice (`R = 2000, m = 1000`, `docs/results/full-aps-raps/raps_neff.md`), `n = 99, alpha = 0.2` rejects nominal `n = 99` (Holm `p = 0.013`) while passing `n_eff = 89` (`p = 0.84`). The two cells that reject `n_eff` (`n = 99, alpha = 0.1` and `n = 999, alpha = 0.05`) are caused by MAPIE's `_compute_v_parameter` denominator bug (F13): fixing only that denominator restores exact `BetaBinomial` agreement at `n_eff = n - ceil(0.1 n)` (`p_gof = 0.67` and `0.32`). |
+| 7 | TorchCP float32 creates ties at large n | **No evidence.** TorchCP LAC, APS and RAPS pass at n = 1000 (and at R = 2000 in `full-aps-raps`), and LAC bracketing (which now sees both directions) gives offset 0 in every draw. |
 | 8 (round 2) | MAPIE APS `False` over-covers on `cls_gauss_inf` | **Refuted** (F1). It under-covers by 0.05-0.11 in all 23 cells where it runs. |
-| 9 (round 2) | Randomized RAPS passes in puncc and TorchCP; MAPIE `randomized` passes against n - ceil(0.1 n); MAPIE `True` is conservative | **Partly refuted.** TorchCP passes and the MAPIE parts are confirmed; puncc's randomized RAPS over-covers (F10). For MAPIE, "passes" means not rejected: its uniforms are reused and one branch of its set rule is not exercised (section 7). |
+| 9 (round 2) | Randomized RAPS passes in puncc and TorchCP; MAPIE `randomized` passes against n - ceil(0.1 n); MAPIE `True` is conservative | **Partly refuted.** TorchCP passes everywhere (including `full-aps-raps`), MAPIE `True` is conservative, puncc's randomized RAPS over-covers (F10), and MAPIE `randomized` fails its `n_eff` law in `full-aps-raps` at `n = 99, alpha = 0.1` and `n = 999, alpha = 0.05` due to the `_compute_v_parameter` denominator bug (F13). |
 | 10 (round 2) | Bracketing confirms the crepes boundary effect at large n and finds no offset in the other LAC rows | **Confirmed** (F3). k + 1 in the boundary cells with alpha in {0.1, 0.2}, including n = 999 (not at alpha = 0.05, see hypothesis 2); offset 0 in every draw of MAPIE, puncc and TorchCP LAC and of the reference. |
 | 11 (ppi) | PPI is below nominal wherever no judge disagreement is likely (`acc^n >= alpha`, pi != 0.5), and never at pi = 0.5 | **Partly confirmed.** All 15 predicted cells are below nominal, but PPI at pi = 0.5 also falls below in 6 of 32 cells (n <= 50, acc <= 0.9; lowest 0.8675 at 90%). |
 | 12 (ppi) | PPI++ inherits Wald's zero-count failure: below nominal at pi = 0.02 for n <= 100, and lower than PPI in most cells with pi <= 0.1 | **Confirmed.** 24 of 24 cells below nominal; the bound `1 - (1 - pi)^n` holds in all 128 cells; lower than PPI in 62 of 64. |
@@ -793,9 +862,12 @@ recursive call drops `alternative`); a standalone repro is in
   conformcheck. Those scripts call the public API directly with a fixed model.
 - **F1 cross-check.** MAPIE's sets were compared with an independent APS computation on
   the same data, and the randomized calibration scores were inspected directly.
-- **F9 and F10 cross-checks.** F9 is read off the user's own `RAPSConformityScore`
+- **F9, F10 and F13 cross-checks.** F9 is read off the user's own `RAPSConformityScore`
   object. F10 compares two public puncc functions with each other on fixed inputs, so it
-  does not depend on how the adapter calls `RAPS`.
+  does not depend on how the adapter calls `RAPS`. F13 is verified against MAPIE's string
+  shorthand `conformity_score="raps"` (30/30 identical draws, pinned in
+  `tests/test_adapters.py`), by paired causal ablation on two independent seeds
+  (`R = 2000` each), and by a standalone score-vs-set repro.
 - **Determinism.** The 205 units re-run in round 2 reproduced their v0.1 covered counts
   exactly, so one run directory can hold v0.1 and round-2 units. A rerun of the `batch`
   study on 2026-11-06 wrote the same results in all 86 units, randomized rows included.
@@ -826,24 +898,23 @@ recursive call drops `alternative`); a standalone repro is in
   included), so an offset would grade a convention, and their randomized rules use
   uniforms drawn inside the library. A one-step error in an APS or RAPS implementation at
   n = 1000 would be missed. The `full` study (R = 2000, m = 1000) has more power but was
-  not run. Its APS and RAPS slice is the built-in study `full-aps-raps` (n = 99 and 999,
-  `cls_gauss_inf`; cuts listed in its header). A partial run on 2026-11-21 was stopped on
-  a time limit, not on its results, after 21 of 34 units; the n = 999 units ran first, so
-  it holds all 17 at n = 999 and 4 of 17 at n = 99
-  ([docs/results/full-aps-raps-partial](docs/results/full-aps-raps-partial)). Its Holm
-  family covers only those units, and it has no mutant controls, so its power is
-  computed, not measured: the 80%-power shift at n = 999 and alpha = 0.05 to 0.2 is about
-  0.0009 to 0.0017 against a one-step shift of 0.0010, so a one-step error is detectable
-  at alpha = 0.05 but not reliably at 0.1 or 0.2. Every n = 999 row has the status it has in the default
-  study except one cell: MAPIE randomized RAPS at alpha = 0.05 is flagged CONSERVATIVE
-  (mean coverage 0.9514 against 0.95 at its effective size n = 899; the mean test gives
-  p = 8e-11, and the cell's Holm p = 2e-36 comes from the goodness-of-fit test on the
-  distribution of covered counts). The default study measured the same mean 0.9514
-  without the power to flag it. This is a candidate, not a finding: it has no repro or
-  adapter cross-check, and a goodness-of-fit rejection at this size may come from the
-  oracle's law at n = 899 rather than from MAPIE (or from the denominator branch noted
-  below). It bears on hypothesis 6 (section 5). The n = 99 cells are incomplete and no
-  result is claimed from them.
+  not run in full. Its APS and RAPS slice is the built-in study `full-aps-raps`
+  (n = 99 and 999, `cls_gauss_inf`; cuts listed in its header), completed across all 34 of
+  34 units (21 units on 2026-11-21 plus the 13 remaining `n = 99` units resumed under the
+  identical locked Python 3.12.10 environment on 2026-12-14, fingerprint
+  `5063981f5b1bd3eb`; [docs/results/full-aps-raps](docs/results/full-aps-raps)). Across
+  all 124 statistical cells, the 4 reference control rows have 0 non-PASS cells in 40
+  cells (0 Holm rejections in 32 statistical cells). Because `full-aps-raps` has no mutant
+  controls, its power is computed, not measured: the 80%-power shift at n = 999 and
+  alpha = 0.05 to 0.2 is about 0.00095 to 0.00175 against a one-step shift of 0.0010, so a
+  one-step error is detectable at alpha = 0.05 but not reliably at 0.1 or 0.2. At this
+  resolution, every TorchCP APS/RAPS row (4/4), every puncc APS row (2/2), puncc
+  deterministic RAPS, and MAPIE randomized APS match their default-study PASS/REFUSED
+  verdicts across both `n = 99` and `n = 999`. The sole departure from the default study
+  is `mapie/raps/include_last_label=randomized`, which is flagged in two cells:
+  `n = 99, alpha = 0.1` (`LAW_MISMATCH`, coverage `0.9011` vs `0.9000`, Holm `p = 0.021`)
+  and `n = 999, alpha = 0.05` (`CONSERVATIVE`, coverage `0.9514` vs `0.9500`, Holm
+  `p = 4.4e-36`). Both are now resolved and confirmed as **F13** (section 4).
 - **Tests on the mean.** The exact law is tested through the mean of covered counts and
   a goodness-of-fit test on their distribution. Rows whose law is only a bound (CV+ and
   jackknife+ with a real model) or a mean (asymmetric CQR, smoothed p-values) get a
@@ -880,16 +951,13 @@ recursive call drops `alternative`); a standalone repro is in
   min(n, m) of the m = 500 test points share a U, and the effect is far below what
   R = 200 resolves. For these rows, "matches the exact law" means "not rejected", not
   "exact".
-- **MAPIE randomized RAPS: one branch of the set rule is untested.** MAPIE divides the
-  excess mass by `p_L - lambda max(0, L - k*) + lambda 1[L > k*]`, where L is the set
-  size (`conformity_scores/sets/raps.py`, `_compute_v_parameter`). That equals `p_L`, as
-  in the RAPS authors' rule, only for L <= k* + 1. For L >= k* + 2 the denominator is
-  `p_L - lambda (L - k* - 1)`, which can be zero or negative. MAPIE tunes lambda and k*
-  itself. In a scratch check (20 draws per setting) the branch was reached by about 1%
-  of test points at n = 100 on `cls_gauss_inf`, and never on `cls_gauss` or at n = 1000,
-  so the 26 passing cells say nothing about it. The denominator also differs from
-  puncc's (F10). We also note, without having traced its effect, that during the lambda
-  search MAPIE sets `k_star = int(lambda)` (`raps.py`, `_regularize_conformity_score`).
+- **MAPIE randomized RAPS: `k_star = int(lambda)` during lambda tuning.** The
+  `L >= k* + 2` denominator bug in `RAPSConformityScore._compute_v_parameter` (noted as
+  untested in round 2) is now confirmed in `full-aps-raps` and documented as **F13**
+  (section 4). Separately, we note without having traced its full effect that during
+  `_find_lambda_star`, MAPIE sets `k_star = int(lambda)` (`raps.py`, `_add_regularization`
+  line 470), which evaluates to `0` for every candidate `lambda in [0.001, 0.01, 0.1,
+  0.2, 0.5]`.
 - **CV+ bounds where K does not divide n.** Barber et al. (2021, Thm 4) assume folds of
   equal size n/K. The `lower` cells of CV+ with a real model at n = 19, 49, 99 and 999
   apply the same formula with n/K as a fraction, which is an extrapolation. All of those

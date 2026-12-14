@@ -62,7 +62,7 @@ are in [REPORT.md](REPORT.md).
 
 ![Default study conformance matrix across all 37 library-method rows and oracle controls](docs/figures/conformance_matrix.png)
 
-### Summary of findings (F1–F12)
+### Summary of findings (F1–F13)
 
 Each finding has a standalone repro under
 [docs/results/default/repros](docs/results/default/repros) that exits `1` while the issue
@@ -82,6 +82,7 @@ reproduces and `0` once fixed.
 | **F10** | puncc randomized RAPS (`rand=True`) | Set rule does not match its score | Over-covers: 0.990 (`cls_gauss`, `n = 19`) and 0.917 (`cls_gauss_inf`, `n = 99`) vs 0.900. [puncc #101](https://github.com/deel-ai/puncc/issues/101) |
 | **F11** | puncc APS & RAPS *(batch check, outside grid)* | Set size capped at test batch size | One test point at a time: coverage 0.610 vs 0.900; reproduced in all 20 batch-study cells. Confirmed [puncc #97](https://github.com/deel-ai/puncc/pull/97) |
 | **F12** | puncc CQR *(batch check, outside grid)* | Crashes on single test point | `DualPredictor` squeezes `(1, 2)` to `(2,)`, raising on every 1-point call. [puncc #100](https://github.com/deel-ai/puncc/issues/100) |
+| **F13** | MAPIE randomized RAPS *(`full-aps-raps`, R = 2000)* | Wrong `_compute_v_parameter` denominator for `L >= k* + 2` | Over-covers when negative (`0.9514` vs `0.9500`, Holm `p = 4.4e-36` at `n = 999, alpha = 0.05`; `LAW_MISMATCH` at `n = 99, alpha = 0.1`); under-covers when positive and shrunk (not yet filed) |
 
 ![Exact finite-sample law vs observed coverage across F1, F2, and F10](docs/figures/findings_coverage.png)
 
@@ -95,6 +96,21 @@ rows at `n <= 100` (vs **9 of 13** under 1.6.0): CV+, jackknife+, and split regr
 ---
 
 ## Beyond the core grid
+
+### High-power APS/RAPS audit (`full-aps-raps`)
+
+Because APS and RAPS lack deterministic rank recovery, the `full-aps-raps` slice runs all 17
+APS and RAPS adapters (`cls_gauss_inf`, `n in {99, 999}`) at full statistical power
+(`R = 2,000` draws × `m = 1,000` test points; 34/34 units, 124 statistical cells,
+**0/40 reference non-PASS cells**; [docs/results/full-aps-raps](docs/results/full-aps-raps)).
+Every TorchCP APS/RAPS row (4/4), puncc APS row (2/2), puncc deterministic RAPS, and MAPIE
+randomized APS match their default-study PASS/REFUSED verdicts. The high-power run exposes
+**F13** in MAPIE 1.6.0 randomized RAPS (`n = 999, alpha = 0.05`: `0.9514` vs `0.9500`,
+Holm `p = 4.4e-36`; `n = 99, alpha = 0.1`: `LAW_MISMATCH`, Holm `p = 0.021`), confirmed by
+paired causal ablation and standalone repro
+([REPORT.md](REPORT.md) sections 4 and 7).
+
+![High-power APS/RAPS coverage audit and MAPIE F13 covered-count tail](docs/figures/aps_raps_high_power.png)
 
 ### Prediction-powered inference (`ppi_py`)
 
@@ -260,9 +276,10 @@ or `--allow-missing` is passed.
 
 ## Documentation
 
-- [REPORT.md](REPORT.md) — default study findings (F1–F12), MAPIE 1.5.0 vs 1.6.0, time-series wrappers, PPI study, and limitations.
+- [REPORT.md](REPORT.md) — default study findings (F1–F13), `full-aps-raps`, MAPIE 1.5.0 vs 1.6.0, time-series wrappers, PPI study, and limitations.
 - [docs/DESIGN.md](docs/DESIGN.md) — exact formulas, oracle architecture, study design, and pre-registered hypotheses.
 - [docs/results/default](docs/results/default) — conformance matrix, summary, `cells.csv`, and standalone repros.
+- [docs/results/full-aps-raps](docs/results/full-aps-raps) — completed high-power (`R = 2000, m = 1000`) APS/RAPS audit and `raps_neff.md`.
 - [docs/results/ppi/README.md](docs/results/ppi/README.md) — exact `ppi_py` coverage maps and repros.
 - [docs/results/newlib-2026-11-09/README.md](docs/results/newlib-2026-11-09/README.md) — `statsforecast`, `sktime`, and `darts` calibration study.
 - [docs/upstream.md](docs/upstream.md) — upstream issues filed and their current GitHub states ([issue texts](docs/upstream/README.md)).

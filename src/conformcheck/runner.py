@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import gzip
 import json
@@ -27,7 +28,7 @@ import platform
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from fractions import Fraction
 from pathlib import Path
@@ -131,10 +132,30 @@ def record_versions(
 
 
 def _limit_threads() -> None:
+    """Pin BLAS/OpenMP env vars and PyTorch CPU threads to 1 in the current process."""
     for var in THREAD_ENV:
         os.environ[var] = "1"
     if "torch" in sys.modules:
         sys.modules["torch"].set_num_threads(1)
+
+
+@contextlib.contextmanager
+def _pinned_thread_env() -> Iterator[None]:
+    """Set ``THREAD_ENV`` to ``1`` in the parent before spawning workers, then restore.
+
+    BLAS reads its thread count when numpy loads, which in a spawned worker happens
+    before any initializer runs (matching :mod:`conformcheck.ppi`).
+    """
+    saved = {var: os.environ.get(var) for var in THREAD_ENV}
+    _limit_threads()
+    try:
+        yield
+    finally:
+        for var, prev in saved.items():
+            if prev is None:
+                os.environ.pop(var, None)
+            else:
+                os.environ[var] = prev
 
 
 def _oracle_scores(dgp_name: str, method: str, draw: Any, model: Any, qmodels: Any) -> np.ndarray:
@@ -179,6 +200,8 @@ def evaluate_unit(unit_key: dict[str, Any], study_cfg: dict[str, Any]) -> dict[s
     if not adapter.available():  # run_study filters these out; never checkpointed
         record.update(status="unavailable", alphas_out={})
         return record
+    # adapter.available() may lazily import torch (e.g. torchcp); pin its CPU threads now.
+    _limit_threads()
 
     ref_key = reference_key(spec.library, spec.method, spec.variant)
     ref_adapter = reg.get(ref_key) if ref_key else None
@@ -631,15 +654,17 @@ def run_study(
         _log(progress, msg)
 
     if workers == 1:
-        for u in todo:
-            try:
-                handle(u, evaluate_unit(u.key(), cfg), None)
-            except Exception as exc:  # noqa: BLE001
-                handle(u, None, exc)
+        with _pinned_thread_env():
+            for u in todo:
+                try:
+                    handle(u, evaluate_unit(u.key(), cfg), None)
+                except Exception as exc:  # noqa: BLE001
+                    handle(u, None, exc)
     else:
-        for var in THREAD_ENV:
-            os.environ[var] = "1"
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with (
+            _pinned_thread_env(),
+            ProcessPoolExecutor(max_workers=workers, initializer=_limit_threads) as pool,
+        ):
             pending: dict[Future, Unit] = {}
             queue = list(todo)
             while queue or pending:

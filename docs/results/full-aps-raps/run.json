@@ -1,11 +1,13 @@
 {
+  "elapsed_s_last_session": 610.0,
+  "ended": "2026-12-14T23:10:41",
   "fingerprint": "5063981f5b1bd3eb",
   "first_started": "2026-11-21T03:15:14",
   "missing_libraries": [],
-  "platform": "Windows-11-10.0.26200-SP0",
+  "platform": "Windows-11-10.0.26300-SP0",
   "processor": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
   "source": "builtin:full-aps-raps",
-  "started": "2026-11-21T03:15:50",
+  "started": "2026-12-14T23:00:31",
   "study": {
     "alphas": [
       "0.05",

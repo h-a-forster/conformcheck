@@ -536,3 +536,66 @@ def test_matrix_md_escapes_pipes_and_newlines_and_cli_handles_empty_units(tmp_pa
     lines: list[str] = []
     plan_study(s, workers=0, probe=False, echo=lines.append)
     assert any("units" in ln for ln in lines)
+
+
+def test_parallel_workers_inherit_pinned_blas_env_before_numpy(tmp_path: Path) -> None:
+    # Spawned workers must inherit THREAD_ENV=1 from the parent *before* numpy imports
+    # (BLAS reads thread counts on library load), and the parent's env is restored afterwards.
+    import os
+
+    from conformcheck.runner import THREAD_ENV
+
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    capture = tmp_path / "child_env.jsonl"
+    (site_dir / "sitecustomize.py").write_text(
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "parent = os.environ.get('CONFORMCHECK_TEST_PARENT_PID')\n"
+        "out = os.environ.get('CONFORMCHECK_TEST_CAPTURE')\n"
+        "if parent and out and str(os.getpid()) != parent:\n"
+        "    rec = {\n"
+        "        'numpy_loaded': 'numpy' in sys.modules,\n"
+        "        'env': {k: os.environ.get(k) for k in ("
+        + ", ".join(repr(v) for v in THREAD_ENV)
+        + ")},\n"
+        "    }\n"
+        "    with Path(out).open('a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(rec) + '\\n')\n",
+        encoding="utf-8",
+    )
+    study_path = _write(tmp_path, SMALL.replace("workers = 1", "workers = 2"))
+    driver = tmp_path / "driver.py"
+    driver.write_text(
+        "import multiprocessing, os\n"
+        "from pathlib import Path\n"
+        "from conformcheck import study\n"
+        "from conformcheck.runner import THREAD_ENV, run_study\n"
+        "if __name__ == '__main__':\n"
+        "    multiprocessing.set_start_method('spawn', force=True)\n"
+        "    os.environ['CONFORMCHECK_TEST_PARENT_PID'] = str(os.getpid())\n"
+        f"    s = study.load_study(Path({str(study_path)!r}))\n"
+        f"    res = run_study(s, Path({str(tmp_path / 'run')!r}), workers=2, "
+        "libraries={'reference'}, max_units=2, echo=None)\n"
+        "    assert res['done'] == 2 and res['errors'] == 0\n"
+        "    assert all(os.environ.get(v) == '8' for v in THREAD_ENV)\n",
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    for var in THREAD_ENV:
+        env[var] = "8"
+    env["CONFORMCHECK_TEST_CAPTURE"] = str(capture)
+    existing_pp = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = str(site_dir) + (os.pathsep + existing_pp if existing_pp else "")
+    proc = subprocess.run(
+        [sys.executable, str(driver)], env=env, capture_output=True, text=True, check=False
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert capture.exists(), "no child worker process recorded its startup env"
+    records = [
+        json.loads(line) for line in capture.read_text(encoding="utf-8").splitlines() if line
+    ]
+    assert records
+    for rec in records:
+        assert rec["numpy_loaded"] is False
+        assert rec["env"] == dict.fromkeys(THREAD_ENV, "1")

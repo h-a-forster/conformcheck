@@ -19,8 +19,12 @@ Not filed:
   pull request [#97](https://github.com/deel-ai/puncc/pull/97) by another contributor. On
   2026-11-04 a maintainer replied that the fix is folded into the puncc v1.0 refactoring;
   #97 is still open on 2026-12-13 and the latest release is 0.9.3.
-- Candidate (2026-11-21, not filed, no repro yet): MAPIE randomized RAPS over-covers at
-  n = 999, alpha = 0.05 in the full-size APS/RAPS run (0.9514 vs 0.95; REPORT section 7).
+- F13 (confirmed 2026-12-14, repro `manual__mapie__raps__v_parameter_denominator.py`, not
+  yet filed): MAPIE 1.6.0 randomized RAPS (`RAPSConformityScore._compute_v_parameter`)
+  uses denominator `p_L - lambda * (L - k* - 1)` instead of `p_L` for `L >= k* + 2`,
+  causing over-coverage when negative (`full-aps-raps`: `n = 999, alpha = 0.05`
+  CONSERVATIVE, Holm `p = 4.4e-36`; `n = 99, alpha = 0.1` LAW_MISMATCH, Holm `p = 0.021`)
+  and under-coverage when positive and shrunk (REPORT section 4, F13).
 - crepes F2, F3; MAPIE F5; puncc F6; TorchCP F8 have repros but no filed issue.
 - sktime and darts (2026-11-09 study): the sktime defects were already open (#10757,
   #10758, #10766), and darts chose its k > n behaviour in PR #3227.

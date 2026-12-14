@@ -139,6 +139,13 @@ F10 and F12 are filed upstream (`docs/upstream.md`). The 2026-11-09 study of sta
 sktime and darts is in `docs/results/newlib-2026-11-09/` and REPORT section 4. Open work is
 tracked outside the repository.
 
+- 2026-12-14: Completed `full-aps-raps` (34/34 units, fingerprint `5063981f5b1bd3eb`,
+  `docs/results/full-aps-raps/`), pinned BLAS/OpenMP/torch threads in parent before
+  spawning workers (`runner._pinned_thread_env` + `initializer=_limit_threads`), and
+  confirmed **F13** (MAPIE 1.6.0 `RAPSConformityScore._compute_v_parameter` denominator bug
+  for `L >= k* + 2`: `n = 999, alpha = 0.05` CONSERVATIVE Holm `p = 4.4e-36`, `n = 99,
+  alpha = 0.1` LAW_MISMATCH Holm `p = 0.021`; paired causal ablation + standalone repro
+  `manual__mapie__raps__v_parameter_denominator.py`).
 - 2026-11-21: exact coverage of `ppi_py` 0.2.3 (DESIGN 15, pre-registered first; results in
   `docs/results/ppi/`, REPORT section 4). The `alternative` bug of `ppi_mean_ci` with
   `lam=None` has a repro there and is not reported upstream.

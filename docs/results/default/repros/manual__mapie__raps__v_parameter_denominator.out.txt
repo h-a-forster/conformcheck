@@ -1,0 +1,5 @@
+mapie 1.6.0 numpy 2.5.4 scikit-learn 1.9.1
+[Part 1: negative denominator (over-coverage)] lam=0.5, k*=2, L=4, tau=1.95: MAPIE set=1.0000 vs MAPIE score<=tau=0.5855 (gap +0.4145)
+[Part 1: shrunk positive denominator (under-coverage)] lam=0.1, k*=1, L=3, tau=1.0: MAPIE set=0.3347 vs MAPIE score<=tau=0.6021 (gap -0.2675)
+[Part 2: public SplitConformalClassifier(RAPS), trial=7] n=999, alpha=0.05, k*=2, lam=0.5, tau=1.4012: MAPIE cov=0.9559 vs exact-score cov=0.9465 (1315/20000 test sets differ)
+REPRODUCED
