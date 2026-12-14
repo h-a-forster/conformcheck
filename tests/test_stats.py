@@ -246,3 +246,11 @@ def test_cached_convolution_power_matches_and_is_reused() -> None:
     assert a is b and not a.flags.writeable
     assert np.allclose(a, stats.convolution_power(pmf, 37), atol=1e-15)
     assert stats.cached_convolution_power(pmf, 38) is not a
+
+
+def test_mean_test_rejects_out_of_range_counts() -> None:
+    law = laws.split_count_law(19, 0.1, 10)
+    with pytest.raises(ValueError, match="counts outside 0..10"):
+        stats.mean_test([-1, 5], law)
+    with pytest.raises(ValueError, match="counts outside 0..10"):
+        stats.mean_test([5, 11], law)

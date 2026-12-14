@@ -382,7 +382,7 @@ for seed in range(5):
     q = (iv[0, 1] - iv[0, 0]) / 2
     s = np.sort(np.abs(y_cal - MODEL.predict(x_cal)))
     tol = 1e-6 * max(1.0, abs(q)) if math.isfinite(q) else 0
-    used = N + 1 if math.isinf(q) else int(np.sum(s <= q + tol))
+    used = (N + 1 if q > 0 else 0) if math.isinf(q) else int(np.sum(s <= q + tol))
     print(f"seed {{seed}}: threshold {{q:.6g}} -> order statistic used {{used}} (expected {{K}})")
     bad += used != K
 print("REPRODUCED" if bad else "not reproduced")
@@ -406,7 +406,7 @@ for seed in range(5):
     used = []
     for q in (-iv[0, 0], iv[0, 1]):
         tol = 1e-6 * max(1.0, abs(q)) if math.isfinite(q) else 0
-        used.append(N + 1 if math.isinf(q) else int(np.sum(s <= q + tol)))
+        used.append((N + 1 if q > 0 else 0) if math.isinf(q) else int(np.sum(s <= q + tol)))
     print(f"seed {{seed}}: order statistic used lower {{used[0]}}, upper {{used[1]}} "
           f"(expected {{K}})")
     bad += any(u != K for u in used)

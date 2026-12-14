@@ -112,7 +112,11 @@ def _cmd_report(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    payload = write_report(run, args.out)
+    try:
+        payload = write_report(run, args.out)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     h = payload["headline"]
     out = Path(args.out) if args.out else run / "report"
     dropped = {k: v for k, v in (payload.get("records_dropped") or {}).items() if v}
@@ -139,6 +143,12 @@ def _cmd_repro(args: argparse.Namespace) -> int:
     run = Path(args.run_dir)
     if not (run / "run.json").exists():
         print(f"error: {run} has no run.json", file=sys.stderr)
+        return 2
+    if not any((run / n).exists() for n in ("units.jsonl", "units.jsonl.gz")):
+        print(
+            f"error: {run} has no units.jsonl (or units.jsonl.gz); nothing to reproduce",
+            file=sys.stderr,
+        )
         return 2
     results = write_repros(run, verify=args.verify, out_dir=args.out)
     for r in results:

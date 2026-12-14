@@ -118,6 +118,8 @@ def mean_test(
     r = s.size
     if r == 0:
         raise ValueError("no counts")
+    if np.any((s < 0) | (s > law.m)):
+        raise ValueError(f"counts outside 0..{law.m}")
     t = float(s.sum())
     expected = r * law.mean
     if law.kind == "exact":

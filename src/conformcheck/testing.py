@@ -203,7 +203,7 @@ def check_split_regressor(
                     "split_abs", "", iv, d.y_cal, model.predict(d.x_cal), pred_test
                 )
                 if ranks:
-                    off = max((r.offset(k) for r in ranks), key=abs)
+                    off = diagnostics.worst_offset([r.offset(k) for r in ranks])
                     offsets[off] = offsets.get(off, 0) + 1
             cell = _cell(nn, a, k, np.array(counts), m, offsets, nontrivial)
             cell.rank_skipped = skipped
@@ -276,7 +276,7 @@ def _abs_form(iv: np.ndarray, pred: np.ndarray) -> bool:
     an absolute-residual split method produces), up to float tolerance."""
     lo, hi = pred - iv[:, 0], iv[:, 1] - pred
     for side in (lo, hi):
-        if np.all(np.isinf(side)):
+        if np.all(np.isposinf(side)) or np.all(np.isneginf(side)):
             continue
         if not np.all(np.isfinite(side)):
             return False

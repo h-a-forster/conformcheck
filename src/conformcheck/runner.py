@@ -318,8 +318,8 @@ def evaluate_unit(unit_key: dict[str, Any], study_cfg: dict[str, Any]) -> dict[s
                     q_test,
                 )
                 if ranks:
-                    worst = max(ranks, key=lambda r: abs(r.offset(cl.k)))  # type: ignore[arg-type]
-                    st["rank_offsets"][str(worst.offset(cl.k))] += 1  # type: ignore[arg-type]
+                    worst = diagnostics.worst_offset([r.offset(cl.k) for r in ranks])  # type: ignore[arg-type]
+                    st["rank_offsets"][str(worst)] += 1
                     pair = "|".join(f"{r.offset(cl.k):g}" for r in ranks)  # type: ignore[arg-type]
                     st["rank_pairs"][pair] += 1
                     st["rank_interp"] += int(any(r.interpolated for r in ranks))
@@ -420,7 +420,7 @@ def _bracket(
         offs.append(off)
     if not offs:
         return None
-    return str(max(offs, key=abs))
+    return str(int(diagnostics.worst_offset(offs)))
 
 
 # --- the study --------------------------------------------------------------------------

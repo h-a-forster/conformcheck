@@ -206,3 +206,17 @@ def test_class_conditional_law_matches_simulation() -> None:
     # Power: the marginal law on all m points has the same mean but a wider spread.
     wrong = stats.betabinom.pmf(np.arange(m + 1), m, k, n + 1 - k)
     assert _tv(counts, wrong) > 0.1
+
+
+def test_input_validation_in_laws() -> None:
+    for bad_n in (-1, -2, True, 2.5):
+        with pytest.raises(ValueError, match="non-negative integer"):
+            laws.marginal_bounds(bad_n, 0.1)  # type: ignore[arg-type]
+    for bad_m in (-1, True, 1.5):
+        with pytest.raises(ValueError, match="non-negative integer"):
+            laws.split_count_law(9, 0.1, bad_m)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="non-negative integer"):
+            laws.discrete_count_law(9, 0.1, bad_m, np.array([0.5, 0.5]))  # type: ignore[arg-type]
+    for bad_pmf in (np.array([]), np.array([-0.1, 1.1]), np.array([0.3, 0.3])):
+        with pytest.raises(ValueError, match="pmf"):
+            laws.discrete_count_law(9, 0.1, 10, bad_pmf)

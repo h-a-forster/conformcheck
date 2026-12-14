@@ -70,7 +70,9 @@ class _Fitted(_Puncc):
         cp = holder.get("cp")
         for a in data.alphas:
             if fitted.status != "ok":
-                out[a] = AlphaOutput(status="error", message=fitted.message)
+                out[a] = AlphaOutput(
+                    status=fitted.status, message=fitted.message, warnings=list(fitted.warnings)
+                )
                 continue
             out[a] = guarded(
                 lambda a=a: self.to_output(cp.predict(data.x_test, alpha=alpha_value(a)), data),  # type: ignore[attr-defined]

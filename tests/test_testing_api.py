@@ -193,3 +193,35 @@ def test_finish_labels_gof_only_rejections_law_mismatch() -> None:
     rep = _finish("x", cells, 10, 50, 0.05)
     assert [c.status for c in rep.cells] == ["LAW_MISMATCH", "FAIL", "CONSERVATIVE"]
     assert rep.failures(allow_conservative=True) == [rep.cells[0], rep.cells[1]]
+
+
+def test_worst_offset_prioritizes_undercoverage_over_overcoverage() -> None:
+    assert diagnostics.worst_offset([1, -1]) == -1
+    assert diagnostics.worst_offset([2, -1]) == -1
+    assert diagnostics.worst_offset([-1, -3, 5]) == -3
+    assert diagnostics.worst_offset([0, 2, 1]) == 2
+
+    def shifted_split(x_cal, y_cal, x_test, alpha, model):  # type: ignore[no-untyped-def]
+        # Lower endpoint uses k + 1 (+1), upper endpoint uses k - 1 (-1): must be FAIL.
+        s = np.sort(np.abs(y_cal - model.predict(x_cal)))
+        n = len(s)
+        k = math.ceil((n + 1) * (1 - Fraction(repr(alpha))))
+        q_lo = s[min(k, n - 1)]
+        q_hi = s[max(k - 2, 0)]
+        p = model.predict(x_test)
+        return np.column_stack([p - q_lo, p + q_hi])
+
+    rep = check_split_regressor(shifted_split, n=19, alpha=0.1, reps=10, test_points=40)
+    assert rep.cells[0].status == "FAIL"
+    assert -1 in rep.cells[0].rank_offsets
+
+
+def test_compare_to_reference_flags_nan_and_abs_form_rejects_mixed_infs() -> None:
+    from conformcheck.testing import _abs_form
+
+    a = np.array([[0.0, np.nan], [1.0, 2.0]])
+    b = np.array([[0.0, 1.0], [1.0, 2.0]])
+    assert diagnostics.compare_to_reference(a, b, "intervals") == math.inf
+    assert diagnostics.compare_to_reference(np.full((2, 2), np.nan), b, "intervals") == math.inf
+    mixed = np.array([[-np.inf, np.inf], [np.inf, np.inf]])
+    assert not _abs_form(mixed, np.zeros(2))
