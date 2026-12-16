@@ -140,27 +140,70 @@ def jackknife_plus_bound(alpha: AlphaLike) -> Fraction:
 
 
 def cv_plus_bound(n: int, n_folds: int, alpha: AlphaLike) -> Fraction:
-    """Worst-case coverage of K-fold CV+ (Barber et al. 2021, Thm 4).
+    """Proven worst-case coverage lower bound of K-fold CV+.
 
-    ``1 - 2 alpha - min{2(1 - 1/K) / (n/K + 1), (1 - K/n) / (K + 1)}``. With ``K = n``
-    this is the jackknife+ bound.
+    When ``K`` divides ``n`` (folds of equal size ``n/K``), this is Barber et al. (2021,
+    Thm 4): ``1 - 2 alpha - min{2(1 - 1/K) / (n/K + 1), (1 - K/n) / (K + 1)}``. With
+    ``K = n`` this reduces to the jackknife+ bound ``1 - 2 alpha``.
 
-    The theorem assumes folds of equal size ``m = n/K`` (an integer). For ``K`` not
-    dividing ``n`` the formula is applied with ``n/K`` as a rational, which is an
-    extrapolation, not a proven bound; :func:`cv_plus_bound_proven` says which case
-    applies.
+    When ``K`` does not divide ``n``, standard K-fold CV partitions ``n`` into
+    ``r = n mod K`` folds of size ``m_+ = ceil(n/K)`` and ``K - r`` folds of size
+    ``m_- = floor(n/K)``. Let ``l = floor((n + 1) alpha)``. If ``l = 0`` (``k > n``),
+    the CV+ interval is ``(-inf, +inf)`` and coverage is identically ``1``. Otherwise,
+    three proven miscoverage upper bounds apply and the tightest (smallest) is used:
+
+    1. *Fold-wise p-value averaging* (valid for any partition of ``n`` into ``K`` folds):
+       each fold ``j`` yields a super-uniform split-conformal p-value
+       ``V_j = (n_j - M_j + 1) / (n_j + 1)``. Weighting by ``w_j = (n_j + 1) / (n + K)``
+       cancels ``n_j + 1`` and gives ``sum w_j V_j <= (l + K - 1) / (n + K)`` on a miss,
+       so ``P(miss) <= 2 (l + K - 1) / (n + K)``.
+    2. *Large-fold tournament* (``r >= 1``): augmenting the test point into a ``(K+1)``-th
+       fold of size ``m_+`` makes it exchangeable with the ``r`` existing folds of size
+       ``m_+``; the tournament bound of Barber et al. (2021, Thm 4) on those ``r + 1``
+       folds gives ``P(miss) <= (2 (l - 1) + m_+) / ((r + 1) m_+)``.
+    3. *Small-fold tournament* (``m_- >= 1``): augmenting the test point into a ``(K+1)``-th
+       fold of size ``m_-`` makes it exchangeable with the ``K - r`` existing folds of
+       size ``m_-``, giving ``P(miss) <= (2 (l - 1) + m_-) / ((K - r + 1) m_-)``.
     """
     _check_n(n)
+    if isinstance(n_folds, bool) or not isinstance(n_folds, int | np.integer):
+        raise ValueError(f"K must be an integer, got {n_folds!r}")
     if not 2 <= n_folds <= n:
         raise ValueError(f"need 2 <= K <= n, got K={n_folds}, n={n}")
-    k = Fraction(n_folds)
-    slack = min(2 * (1 - 1 / k) / (n / k + 1), (1 - k / n) / (k + 1))
-    return 1 - 2 * as_fraction(alpha) - slack
+    n_int, k_int = int(n), int(n_folds)
+    a = as_fraction(alpha)
+    if n_int % k_int == 0:
+        k = Fraction(k_int)
+        slack = min(2 * (1 - 1 / k) / (n_int / k + 1), (1 - k / n_int) / (k + 1))
+        return 1 - 2 * a - slack
+    ell = math.floor((n_int + 1) * a)
+    if ell == 0:
+        return Fraction(1)
+    q, r = divmod(n_int, k_int)
+    m_hi = q + 1
+    candidates = [
+        Fraction(2 * (ell + k_int - 1), n_int + k_int),
+        Fraction(2 * (ell - 1) + m_hi, (r + 1) * m_hi),
+    ]
+    if q >= 1:
+        candidates.append(Fraction(2 * (ell - 1) + q, (k_int - r + 1) * q))
+    return max(Fraction(0), 1 - min(candidates))
 
 
 def cv_plus_bound_proven(n: int, n_folds: int) -> bool:
-    """True when Barber et al. (2021, Thm 4) covers ``(n, K)``: ``K`` divides ``n``."""
-    return n % n_folds == 0
+    """True whenever :func:`cv_plus_bound` is a proven finite-sample lower bound.
+
+    Holds for all valid ``2 <= K <= n``: Barber et al. (2021, Thm 4) when ``K`` divides
+    ``n``, and the balanced unequal-fold bound otherwise.
+    """
+    if (
+        isinstance(n, bool)
+        or not isinstance(n, int | np.integer)
+        or isinstance(n_folds, bool)
+        or not isinstance(n_folds, int | np.integer)
+    ):
+        return False
+    return 2 <= int(n_folds) <= int(n)
 
 
 def asymmetric_cqr_coverage(n: int, alpha: AlphaLike) -> Fraction:

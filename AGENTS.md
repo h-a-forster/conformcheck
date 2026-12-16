@@ -45,7 +45,7 @@ src/conformcheck/
   data.py           DGPs with known exchangeability; toy datasets                         [done]
   models.py         fixed-function sklearn models (prefit, deterministic)                  [done]
   adapters/base.py  adapter contract and input/output types                               [done]
-  adapters/{mapie,crepes,puncc,torchcp,reference}.py  library adapters + controls          [done]
+  adapters/{mapie,crepes,puncc,torchcp,ts,reference}.py  library adapters + controls    [done]
   adapters/_import_stubs.py  placeholder modules for torchcp's unused heavy deps          [done]
   diagnostics.py    rank recovery, bracketing, trivial-set check, differential check       [done]
   batch.py          batch-size invariance (chunks, one at a time, shuffled; opt-in)       [done]
@@ -63,6 +63,7 @@ src/conformcheck/
   studies/          smoke.toml, default.toml, full.toml, batch.toml (batch-size check),
                     quick.toml (living-audit battery), full-aps-raps.toml (APS/RAPS slice
                     of full; a grid's optional `methods` key keeps only those rows),
+                    ts.toml (time-series wrappers on `[grids.ts]`),
                     ppi.toml (`kind = "ppi"`, read by conformcheck.ppi only)
 scripts/living.py     living audit: fresh venv per library, newest release, compare, issue
 scripts/run_study.py  resume-on-failure wrapper around `conformcheck run`

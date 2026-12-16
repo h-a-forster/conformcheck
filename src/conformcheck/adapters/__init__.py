@@ -17,14 +17,15 @@ from conformcheck.adapters.base import (
 )
 
 LIBRARIES: tuple[str, ...] = ("mapie", "crepes", "puncc", "torchcp")
+TS_LIBRARIES: tuple[str, ...] = ("statsforecast", "sktime", "darts")
 
 
 def registry() -> dict[str, LibraryAdapter]:
     """Every adapter by key, libraries first, then reference and mutant controls."""
-    from conformcheck.adapters import crepes, mapie, puncc, reference, torchcp
+    from conformcheck.adapters import crepes, mapie, puncc, reference, torchcp, ts
 
     items: list[LibraryAdapter] = []
-    for mod in (mapie, crepes, puncc, torchcp, reference):
+    for mod in (mapie, crepes, puncc, torchcp, ts, reference):
         items.extend(mod.adapters())
     out: dict[str, LibraryAdapter] = {}
     for a in items:
@@ -44,6 +45,7 @@ def get_adapter(key: str) -> LibraryAdapter:
 
 __all__ = [
     "LIBRARIES",
+    "TS_LIBRARIES",
     "AlphaOutput",
     "ClassificationInput",
     "CrossRegressionInput",

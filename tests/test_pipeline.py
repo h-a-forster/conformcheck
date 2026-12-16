@@ -91,7 +91,7 @@ def _strip(rec: dict) -> dict:
 
 
 def test_load_builtin_studies() -> None:
-    for name in ("smoke", "default", "full", "batch", "quick", "full-aps-raps"):
+    for name in ("smoke", "default", "full", "batch", "quick", "full-aps-raps", "ts"):
         s = study.load_study(name)
         assert s.workers <= 4 and s.reps >= 20
     assert study.load_study("default").reps == 200

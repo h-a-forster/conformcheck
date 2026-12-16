@@ -21,6 +21,9 @@ LIBRARIES: dict[str, str] = {
     "crepes": "crepes",
     "puncc": "puncc",
     "torchcp": "torchcp",
+    "statsforecast": "statsforecast",
+    "sktime": "sktime",
+    "darts": "darts",
 }
 
 
@@ -37,7 +40,7 @@ def library_versions() -> dict[str, str | None]:
 
 def _cmd_libraries(_: argparse.Namespace) -> int:
     for name, version in library_versions().items():
-        print(f"{name:10s} {version or 'not installed'}")
+        print(f"{name:14s} {version or 'not installed'}")
     return 0
 
 

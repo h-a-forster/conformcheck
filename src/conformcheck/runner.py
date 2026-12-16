@@ -84,11 +84,15 @@ def versions() -> dict[str, str | None]:
         "numpy",
         "scipy",
         "scikit-learn",
+        "pandas",
         "mapie",
         "crepes",
         "puncc",
         "torchcp",
         "torch",
+        "statsforecast",
+        "sktime",
+        "darts",
     ):
         try:
             out[dist] = md.version(dist)
@@ -103,6 +107,9 @@ LIBRARY_DISTS: dict[str, tuple[str, ...]] = {
     "crepes": ("crepes",),
     "puncc": ("puncc",),
     "torchcp": ("torchcp", "torch"),
+    "statsforecast": ("statsforecast",),
+    "sktime": ("sktime", "pandas"),
+    "darts": ("darts",),
     "reference": (),
 }
 

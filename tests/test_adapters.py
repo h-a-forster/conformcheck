@@ -76,8 +76,17 @@ def _rank(key: str, inp: RegressionInput) -> int:
 def test_registry_keys_and_specs() -> None:
     reg = registry()
     libs = {a.spec.library for a in reg.values()}
-    assert libs == {"mapie", "crepes", "puncc", "torchcp", "reference"}
-    assert sum(a.spec.library != "reference" for a in reg.values()) == 37
+    assert libs == {
+        "mapie",
+        "crepes",
+        "puncc",
+        "torchcp",
+        "statsforecast",
+        "sktime",
+        "darts",
+        "reference",
+    }
+    assert sum(a.spec.library != "reference" for a in reg.values()) == 45
     for key, a in reg.items():
         assert key == a.spec.key
 

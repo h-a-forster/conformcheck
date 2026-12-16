@@ -35,6 +35,7 @@ GRID_METHODS: dict[str, dict[str, tuple[str, ...]]] = {
     "cv_plus": {"regression": ("cv_plus",)},
     "class_conditional": {"classification": ("class_conditional",)},
     "toy": {"regression": ("split_abs", "cqr"), "classification": ("lac", "aps", "raps")},
+    "ts": {"regression": ("ts_split",)},
 }
 
 
@@ -319,7 +320,12 @@ def enumerate_units(
             if grid.methods:
                 methods = tuple(m for m in methods if m in grid.methods)
             for key, ad in adapters.items():
-                if ad.spec.method not in methods or not _include(ad, study):
+                is_ts_control = (
+                    grid.name == "ts"
+                    and ad.spec.library == "reference"
+                    and ad.spec.method == "split_abs"
+                )
+                if (ad.spec.method not in methods and not is_ts_control) or not _include(ad, study):
                     continue
                 if libraries is not None and ad.spec.library not in libraries:
                     continue
@@ -462,13 +468,17 @@ def cell_law(
         else:
             assert n_folds is not None
             bound = float(laws.cv_plus_bound(n, n_folds, alpha))
-            desc = f"CV+ (K={n_folds}) bound (Barber et al. 2021, Thm 4)"
-            if not laws.cv_plus_bound_proven(n, n_folds):
-                desc += "; K does not divide n, so the bound is extrapolated"
+            if n % n_folds == 0:
+                desc = f"CV+ (K={n_folds}) bound (Barber et al. 2021, Thm 4)"
+            else:
+                desc = (
+                    f"CV+ (K={n_folds}) proven unequal-fold bound "
+                    f"(balanced folds of sizes {n // n_folds} and {n // n_folds + 1})"
+                )
         return CellLaw("lower", bound, CoverageLaw("lower", m, bound), None, desc)
     if k > n:
         return CellLaw("trivial", 1.0, None, k, f"k={k} > n={n}")
-    if d.score_pmf is not None and method == "split_abs":
+    if d.score_pmf is not None and method in ("split_abs", "ts_split"):
         law = laws.discrete_count_law(n, alpha, m, d.score_pmf)
         return CellLaw("exact", law.coverage, law, k, law.description)
     law = laws.split_count_law(n, alpha, m)

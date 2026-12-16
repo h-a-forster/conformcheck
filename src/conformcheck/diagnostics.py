@@ -126,7 +126,9 @@ def regression_ranks(
     iv = np.asarray(intervals, dtype=float)
     lo, hi = iv[:, 0], iv[:, 1]
     y = np.asarray(y_cal, dtype=float)
-    if method in ("split_abs", "jackknife_plus", "cv_plus"):
+    if method in ("split_abs", "jackknife_plus", "cv_plus") or (
+        method == "ts_split" and variant.startswith("naive_sym")
+    ):
         if pred_cal is None or pred_test is None:
             return None
         pt = np.asarray(pred_test, dtype=float)
