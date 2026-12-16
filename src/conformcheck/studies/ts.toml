@@ -1,0 +1,23 @@
+# Time-series conformal wrappers (statsforecast, sktime, darts) as study-runner rows.
+# Each wrapper hands the library fixed-model residuals as an i.i.d. series with a fixed 0
+# forecaster, so the exact split law BetaBinomial(m, k, n+1-k) holds.
+# Run one library in its own venv with `--libraries statsforecast` (or `sktime`, `darts`),
+# or pass `--allow-missing` to run whichever libraries are installed alongside reference controls.
+
+name = "ts"
+seed = 20261113
+reps = 200
+test_points = 500
+workers = 4
+fwer = 0.05
+fdr = 0.05
+alphas = ["0.05", "0.1", "0.2"]
+edge_alphas = true
+
+[grids.ts]
+n = [5, 9, 19, 99, 999]
+dgps = ["reg_gauss"]
+
+[controls]
+reference = true
+mutants = ["k_minus_1", "k_plus_1"]

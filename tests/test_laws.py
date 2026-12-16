@@ -157,9 +157,109 @@ def test_split_count_law_matches_simulation() -> None:
     assert counts.mean() == pytest.approx(law.mean, abs=4 * math.sqrt(law.variance / reps))
 
 
-def test_cv_plus_bound_proven_only_for_equal_folds() -> None:
-    assert laws.cv_plus_bound_proven(20, 5) and laws.cv_plus_bound_proven(1000, 10)
-    assert not laws.cv_plus_bound_proven(19, 5) and not laws.cv_plus_bound_proven(999, 10)
+def test_cv_plus_bound_proven_for_all_valid_folds() -> None:
+    for n, k in ((20, 5), (1000, 10), (19, 5), (999, 10), (3, 2), (15, 10)):
+        assert laws.cv_plus_bound_proven(n, k)
+    for n, k in ((5, 1), (5, 6), (0, 2)):
+        assert not laws.cv_plus_bound_proven(n, k)
+
+
+@pytest.mark.parametrize(
+    ("n", "k_folds", "alpha", "expected"),
+    [
+        # ell = floor((n+1)*alpha) == 0 -> trivial (-inf, +inf) interval, coverage = 1
+        (5, 2, "0.1", Fraction(1)),
+        (9, 5, "0.05", Fraction(1)),
+        # Large-fold tournament wins (r = K - 1): (r+1) folds of size ceil(n/K)
+        # n=19, K=5, a=0.1 -> q=3, r=4, m+=4, ell=2 -> 1 - (2*1 + 4)/(5*4) = 14/20 = 7/10
+        (19, 5, "0.1", Fraction(7, 10)),
+        # n=99, K=10, a=0.1 -> q=9, r=9, m+=10, ell=10 -> 1 - (2*9 + 10)/(10*10) = 72/100 = 18/25
+        (99, 10, "0.1", Fraction(18, 25)),
+        # Small-fold tournament wins (r small): (K-r+1) folds of size floor(n/K)
+        # n=21, K=5, a=0.1 -> q=4, r=1, m-=4, ell=2 -> 1 - (2*1 + 4)/(5*4) = 7/10
+        (21, 5, "0.1", Fraction(7, 10)),
+        # n=23, K=10, a=0.1 -> q=2, r=3, m-=2, ell=2 -> 1 - (2*1 + 2)/(8*2) = 3/4
+        (23, 10, "0.1", Fraction(3, 4)),
+        # Fold-wise p-value averaging wins (large n, small K):
+        # n=999, K=5, a=0.1 -> ell=100 -> 1 - 2*(100 + 4)/(999 + 5) = 796/1004 = 199/251
+        (999, 5, "0.1", Fraction(199, 251)),
+        # Middle split r = K/2: n=25, K=10, a=0.1 -> q=2, r=5, m+=3, ell=2
+        # large folds: (2+3)/(6*3) = 5/18; small folds: (2+2)/(6*2) = 1/3 -> 1 - 5/18 = 13/18
+        (25, 10, "0.1", Fraction(13, 18)),
+    ],
+)
+def test_cv_plus_bound_unequal_folds_exact_values(
+    n: int, k_folds: int, alpha: str, expected: Fraction
+) -> None:
+    assert n % k_folds != 0
+    assert laws.cv_plus_bound(n, k_folds, alpha) == expected
+
+
+def test_cv_plus_bound_unequal_folds_properties() -> None:
+    # For every non-divisible (n, K), the proven bound is in [0, 1] and at least as tight
+    # as the universal fold-averaging lower bound 1 - 2*alpha - 2*(1 - 1/K)/(n/K + 1).
+    for n, k_folds in ((3, 2), (7, 3), (9, 5), (15, 10), (19, 5), (21, 5), (49, 10), (99, 7)):
+        assert n % k_folds != 0
+        for alpha in (Fraction(1, 20), Fraction(1, 10), Fraction(1, 5)):
+            b = laws.cv_plus_bound(n, k_folds, alpha)
+            part_a = 1 - 2 * alpha - 2 * (1 - Fraction(1, k_folds)) / (Fraction(n, k_folds) + 1)
+            assert Fraction(0) <= b <= Fraction(1)
+            assert b >= part_a
+
+
+def test_cv_plus_unequal_fold_tournament_bound_combinatorial() -> None:
+    # Directly verify the deterministic strange-point count bound on random cross-fold
+    # tournaments for non-divisible (n, K) = (7, 3) (folds of sizes 3, 2, 2) and alpha = 0.25.
+    rng = np.random.default_rng(7)
+    n, k_folds, alpha = 7, 3, Fraction(1, 4)
+    q, r = divmod(n, k_folds)  # q=2, r=1 -> sizes [3, 2, 2]
+    k_star = laws.split_index(n, alpha)  # ceil(8 * 0.75) = 6
+    bound = laws.cv_plus_bound(n, k_folds, alpha)
+    # Test both augmentations: adding a fold of size m+=3 (r+1=2 folds) or m-=2 (K-r+1=3 folds).
+    for extra_size, same_fold_count in ((q + 1, r + 1), (q, k_folds - r + 1)):
+        fold_sizes = [q + 1] * r + [q] * (k_folds - r) + [extra_size]
+        total = sum(fold_sizes)
+        fold_of = np.repeat(np.arange(len(fold_sizes)), fold_sizes)
+        same_size_mask = np.array([fold_sizes[f] == extra_size for f in fold_of])
+        assert int(same_size_mask.sum()) == same_fold_count * extra_size
+        max_frac = 0.0
+        for _ in range(300):
+            # Random skew-symmetric tournament between distinct folds (0 within same fold).
+            mat = np.zeros((total, total), dtype=int)
+            for i in range(total):
+                for j in range(i + 1, total):
+                    if fold_of[i] != fold_of[j]:
+                        if rng.random() < 0.5:
+                            mat[i, j] = 1
+                        else:
+                            mat[j, i] = 1
+            strange = mat.sum(axis=1) >= k_star
+            frac = float(strange[same_size_mask].mean())
+            max_frac = max(max_frac, frac)
+        # Coverage >= bound means miscoverage <= 1 - bound; the min across augmentations is <=
+        # each individual augmentation's bound, so the sharper augmentation beats 1 - max_frac.
+        assert max_frac <= (2 * (n - k_star) + extra_size) / (same_fold_count * extra_size) + 1e-12
+    assert bound == Fraction(1, 3)
+
+
+def test_cv_plus_unequal_folds_empirical_coverage() -> None:
+    from sklearn.linear_model import Ridge
+
+    rng = np.random.default_rng(11)
+    for n, k_folds in ((9, 5), (19, 5), (21, 5)):
+        alpha = Fraction(1, 10)
+        bound = float(laws.cv_plus_bound(n, k_folds, alpha))
+        covered = 0
+        reps = 120
+        for _ in range(reps):
+            x = rng.normal(size=(n + 1, 2))
+            y = 1.5 * x[:, 0] - 0.5 * x[:, 1] + rng.normal(scale=0.5, size=n + 1)
+            folds = reference.kfold_indices(n, k_folds, rng)
+            iv = reference.cv_plus(
+                x[:n], y[:n], x[n:], alpha, lambda: Ridge(alpha=1.0), folds=folds
+            )
+            covered += int(iv[0, 0] <= y[n] <= iv[0, 1])
+        assert covered / reps >= bound - 0.05
 
 
 def _tv(counts: np.ndarray, pmf: np.ndarray) -> float:

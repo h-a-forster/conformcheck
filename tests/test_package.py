@@ -34,6 +34,7 @@ MODULES = [
     "conformcheck.adapters.crepes",
     "conformcheck.adapters.puncc",
     "conformcheck.adapters.torchcp",
+    "conformcheck.adapters.ts",
     "conformcheck.adapters._import_stubs",
 ]
 
