@@ -4,6 +4,29 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 
+**In plain English:** Conformal prediction is a popular wrapper around any machine-learning model that turns point predictions into prediction intervals or label sets with a mathematical guarantee: ask for 90% coverage, and the true answer should land inside the set at least 90% of the time—no matter what model or data distribution you use. Because that guarantee is exact even on small calibration sets, implementation bugs (off-by-one quantile indices, floating-point rounding, or batch-size quirks) can quietly break the promise without throwing an error.
+
+`conformcheck` tests major Python conformal-prediction libraries against the exact finite-sample probability laws they are supposed to obey, and also ships as a pytest plugin for checking your own code:
+- **18 of 37 library-method rows flagged:** Across MAPIE 1.6.0, crepes 0.9.1, puncc 0.9.3, and TorchCP 1.2.1 at `n <= 100`, nearly half of tested rows fail exact conformance—ranging from off-by-one order-statistic shifts and crashes to genuine under-coverage (e.g., MAPIE APS with `include_last_label=False` dropping to ~55%–79% at a 90% target).
+- **Zero false alarms on exact controls:** Reference implementations pass **1,329 of 1,329** control cells with 0 Holm rejections, while deliberately broken mutants are caught deterministically.
+- **Real upstream impact and broader audits:** The suite produced **7 upstream issues** across MAPIE, puncc, and statsforecast, and extends exact finite-sample checks to prediction-powered inference (`ppi_py` 0.2.3) and time-series conformal wrappers (`statsforecast`, `sktime`, `darts`).
+
+<details>
+<summary>Key terms (plain English)</summary>
+
+- **Conformal prediction:** A distribution-free method that uses a held-out calibration set to turn any model's predictions into intervals (regression) or sets of candidate labels (classification) with a guaranteed coverage rate.
+- **Finite-sample coverage:** The exact probability that the true outcome falls inside the predicted interval or set for a specific calibration size `n`, rather than only when `n` approaches infinity.
+- **Order statistic (`k`-th score):** The `k`-th smallest calibration error score; choosing `k - 1` or `k + 1` by mistake shifts coverage systematically below or above the target.
+- **Exchangeability:** The mild statistical assumption that calibration and test points can be reordered without changing their joint distribution (weaker than full independence, satisfied by random splits).
+- **APS / RAPS / LAC:** Standard conformal classification methods that build prediction sets by including labels until cumulative predicted probability (or a regularized version of it) crosses a calibrated threshold.
+- **Holm FWER control:** A multiple-testing correction that keeps the probability of making *any* false-positive flag across thousands of tested cells below 5%.
+
+</details>
+
+---
+
+## Technical Overview
+
 **Exact finite-sample coverage certification for Python conformal-prediction libraries.**
 
 Split conformal prediction is unusually testable: for `n` exchangeable calibration points and
